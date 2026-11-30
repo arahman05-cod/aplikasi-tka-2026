@@ -4306,10 +4306,19 @@ ATURAN WAJIB PENYUSUNAN SOAL TKA BERBASIS NASKAH STIMULUS TERPADU (TESTLET):
             ? `<span style="font-size: 8.5pt; color: #0369a1; font-weight: bold;">[${escapeHtml(jenisLabel)} • ${escapeHtml(q.tpCode || 'TP.1')} • Bobot: ${q.weight}]</span>`
             : `<span style="font-size: 8.5pt; color: #475569;">[${escapeHtml(jenisLabel)}]</span>`;
 
-          const stimulusWordHtml = q.stimulusImage
-            ? `<div style="margin: 6px 0 8px 0; text-align: center;"><img src="${escapeHtml(q.stimulusImage)}" alt="Stimulus" style="max-width: 420px; max-height: 260px;" />${q.stimulusCaption ? `<div style="font-size: 8.5pt; color: #475569; font-style: italic; margin-top: 3px;">${escapeHtml(q.stimulusCaption)}</div>` : ''}</div>`
-            : '';
-          const stemFormatted = stimulusWordHtml + renderMathForWordHtml(q.questionText || '', true);
+         let anWord = q.analysis || {};
+      if ((!anWord || !anWord.stimulusText) && typeof q.analysisJson === 'string' && q.analysisJson) {
+        try { anWord = { ...anWord, ...JSON.parse(q.analysisJson) }; } catch (e) {}
+      }
+      const rawStimulusText = String(q.stimulusText || anWord.stimulusText || q.naskah || q.wacana || '').trim();
+      const rawQuestionText = String(q.questionText || q.stem || q.soal || q.text || '').trim();
+      const stimulusTextWordHtml = rawStimulusText
+        ? `<div style="margin: 4px 0 8px 0; padding: 8px 10px; background-color: #f8fafc; border-left: 3px solid #94a3b8; font-size: 9.5pt; line-height: 1.45; color: #1e293b;">${renderMathForWordHtml(rawStimulusText, true)}</div>`
+        : '';
+      const stimulusWordHtml = (q.stimulusImage
+        ? `<div style="margin: 6px 0 8px 0; text-align: center;"><img src="${escapeHtml(q.stimulusImage)}" alt="Stimulus" style="max-width: 420px; max-height: 260px;" />${q.stimulusCaption ? `<div style="font-size: 8.5pt; color: #64748b; margin-top: 3px;">${escapeHtml(q.stimulusCaption)}</div>` : ''}</div>`
+        : '') + stimulusTextWordHtml;
+      const stemFormatted = stimulusWordHtml + renderMathForWordHtml(rawQuestionText, true);
 
           let bodyOptionsHtml = '';
           if (q.type === 'BENAR_SALAH') {
