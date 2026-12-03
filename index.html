@@ -7261,6 +7261,61 @@ Berikan penilaian OBJEKTIF dan KRITIS:
                     }
                     const prevGroupId = prevQ ? (prevQ.stimulusGroupId || prevAn.stimulusGroupId || '') : '';
                     const isGroupStart = !stimGroupId || stimGroupId !== prevGroupId;
+                    window.handleUploadStimulusGroupImage = function (groupId, input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) {
+    alert('Ukuran gambar naskah maksimal 2 MB agar ringan saat dimuat siswa.');
+    input.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = function (ev) {
+    const base64Img = ev.target.result;
+    state.questions = state.questions.map((q) => {
+      const gId = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
+      if (gId === groupId) {
+        return {
+          ...q,
+          stimulusGroupImage: base64Img,
+          analysis: { ...(q.analysis || {}), stimulusGroupImage: base64Img },
+        };
+      }
+      return q;
+    });
+    saveLocalBackupDb();
+    if (isSpreadsheetMode()) {
+      const affected = state.questions.filter(
+        (q) => (q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId)) === groupId
+      );
+      affected.forEach((q) => syncQuestionToSpreadsheet(q));
+    }
+    renderApp();
+    showToast('Gambar naskah stimulus berhasil diunggah dan ditautkan ke grup soal.');
+  };
+  reader.readAsDataURL(file);
+};
+
+window.handleRemoveStimulusGroupImage = function (groupId) {
+  state.questions = state.questions.map((q) => {
+    const gId = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
+    if (gId === groupId) {
+      const nextAn = { ...(q.analysis || {}) };
+      delete nextAn.stimulusGroupImage;
+      return { ...q, stimulusGroupImage: '', analysis: nextAn };
+    }
+    return q;
+  });
+  saveLocalBackupDb();
+  if (isSpreadsheetMode()) {
+    const affected = state.questions.filter(
+      (q) => (q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId)) === groupId
+    );
+    affected.forEach((q) => syncQuestionToSpreadsheet(q));
+  }
+  renderApp();
+  showToast('Gambar naskah stimulus dihapus.');
+};
                     if (isGroupStart) {
                       let endIdx = idx;
                       if (stimGroupId) {
@@ -7279,10 +7334,34 @@ Berikan penilaian OBJEKTIF dan KRITIS:
                       groupHeaderHtml = `
                         <div class="bg-sky-50/90 border-l-4 border-[#0095ff] rounded-xl p-4 mb-2.5 shadow-sm space-y-1.5 text-xs">
                           <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#002b7a] text-white font-extrabold text-[11px]">Naskah Stimulus TKA &bull; ${rangeLabel}</span>
-                            ${stimTitle ? `<span class="font-bold text-[#002b7a]">${escapeHtml(stimTitle)}</span>` : ''}
-                          </div>
-                          <div class="text-slate-800 leading-relaxed whitespace-pre-line pt-1">${renderMathHtml(stimText, true)}</div>
+          <span class="px-2.5 py-0.5 rounded-full bg-[#002b7a] text-white font-extrabold text-[11px]">Naskah Stimulus TKA &bull; ${rangeLabel}</span>
+          <div class="flex flex-wrap items-center gap-2">
+            ${stimTitle ? `<span class="font-bold text-[#002b7a]">${escapeHtml(stimTitle)}</span>` : ''}
+            ${
+              stimGroupId
+                ? `<label class="cursor-pointer px-2.5 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px] inline-flex items-center gap-1">
+                    🖼️ ${stimGroupImage ? 'Ganti Gambar Naskah' : '+ Gambar Naskah'}
+                    <input type="file" accept="image/*" class="hidden" onchange="handleUploadStimulusGroupImage('${escapeHtml(stimGroupId)}', this)" />
+                  </label>`
+                : ''
+            }
+            ${
+              stimGroupId && stimGroupImage
+                ? `<button type="button" onclick="handleRemoveStimulusGroupImage('${escapeHtml(stimGroupId)}')" class="px-2.5 py-0.5 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-[11px]">
+                    Hapus Gambar
+                  </button>`
+                : ''
+            }
+          </div>
+        </div>
+        ${
+          stimGroupImage
+            ? `<div class="pt-2">
+                <img src="${escapeHtml(stimGroupImage)}" alt="Gambar Naskah Stimulus" class="max-h-64 rounded-lg border border-sky-200 bg-white p-1 object-contain" />
+              </div>`
+            : ''
+        }
+        <div class="text-slate-800 leading-relaxed whitespace-pre-line pt-1">${renderMathHtml(stimText, true)}</div>
                         </div>
                       `;
                     }
