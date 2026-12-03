@@ -7342,23 +7342,32 @@ Berikan penilaian OBJEKTIF dan KRITIS:
         return;
       }
 compressedBase64 = await uploadImageToSupabaseStorage(compressedBase64, 'group_card');
-      const updatedQuestions = [];
-      state.questions = state.questions.map((q) => {
-        const gId = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
-        if (gId === groupId) {
-          const updatedAnalysis = { ...(q.analysis || {}), stimulusGroupImage: compressedBase64 };
-          const updatedQ = {
-            ...q,
-            stimulusGroupImage: compressedBase64,
-            analysis: updatedAnalysis,
-            analysisJson: JSON.stringify(updatedAnalysis),
-          };
-          updatedQuestions.push(updatedQ);
-          return updatedQ;
-        }
-        return q;
-      });
-
+     const updatedQuestions = [];
+        const fallbackGroupId = groupId || ('grp_' + Date.now());
+        state.questions = state.questions.map((q) => {
+          const gid = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
+          const isMatch = groupId
+            ? (gid === groupId)
+            : (String(q.id) === String(input?.dataset?.questionId || '') || (!gid && (q.stimulusGroupText || (q.analysis && q.analysis.stimulusGroupText))));
+          if (isMatch) {
+            const finalGid = gid || fallbackGroupId;
+            const updatedAnalysis = {
+              ...(q.analysis || {}),
+              stimulusGroupId: finalGid,
+              stimulusGroupImage: compressedBase64
+            };
+            const updatedQ = {
+              ...q,
+              stimulusGroupId: finalGid,
+              stimulusGroupImage: compressedBase64,
+              analysis: updatedAnalysis,
+              analysisJson: JSON.stringify(updatedAnalysis),
+            };
+            updatedQuestions.push(updatedQ);
+            return updatedQ;
+          }
+          return q;
+        });
       saveLocalBackupDb();
       renderApp();
 
