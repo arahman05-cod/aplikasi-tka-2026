@@ -7,6 +7,7 @@
   <!-- Tailwind CSS CDN untuk tampilan responsif modern -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Plus Jakarta Sans -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -1890,117 +1891,136 @@ function getTodayDateKey() {
       renderApp();
       showToast('Sesi ujian beserta jawaban terakhir Anda berhasil dipulihkan!', 'success', 'Sesi Dipulihkan');
     }
+const SUPABASE_URL = 'https://qzgghqzggzdtkxsbiuxi.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_WANKf1WD7y5nxgAbO8gdpg_WVj6D7bt';
+const sbClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
-    async function postToSpreadsheet(payload, overrideUrl = '') {
-      const targetUrl = String(overrideUrl || state.spreadsheetApiUrl || '').trim();
-      if (!targetUrl || !targetUrl.startsWith('http')) return null;
-
-      try {
-        const res = await fetch(targetUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload),
-        });
-        const text = await res.text();
-        return JSON.parse(text);
-      } catch {
-        return null;
+async function postToSpreadsheet(payload, overrideUrl = '') {
+  if (!sbClient || !payload) return null;
+  try {
+    const action = payload.action || '';
+    if (action === 'batchUpsert' && Array.isArray(payload.items)) {
+      const grouped = {};
+      payload.items.forEach((it) => {
+        if (!it || !it.table || !it.data) return;
+        if (!grouped[it.table]) grouped[it.table] = [];
+        grouped[it.table].push(it.data);
+      });
+      for (const [table, rows] of Object.entries(grouped)) {
+        const { error } = await sbClient.from(table).upsert(rows, { onConflict: 'id' });
+        if (error) console.error('Supabase upsert error:', table, error);
       }
+      return { ok: true };
     }
+    if (action === 'upsert' && payload.table && payload.data) {
+      const { error } = await sbClient.from(payload.table).upsert([payload.data], { onConflict: 'id' });
+      if (error) throw error;
+      return { ok: true };
+    }
+    if (action === 'delete' && payload.table && payload.id) {
+      const { error } = await sbClient.from(payload.table).delete().eq('id', payload.id);
+      if (error) throw error;
+      return { ok: true };
+    }
+    return { ok: true };
+  } catch (err) {
+    console.error('postToSupabase failed:', err);
+    return null;
+  }
+}
 
-    async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull = false) {
-      const targetUrl = String(overrideUrl || state.spreadsheetApiUrl || '').trim();
-      if (!targetUrl || !targetUrl.startsWith('http')) return false;
+async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull = false) {
+  if (!sbClient) return false;
+  if (!silent) setGlobalLoading(true);
+  try {
+    const activeUserObj = state.teachers.find((t) => t.id === state.activeTeacherId);
+    const isProktorSession = activeUserObj && String(activeUserObj.role || '').toLowerCase() === 'proktor';
+    const isGuruSession = activeUserObj && activeUserObj.role === 'guru';
 
-      if (!silent) setGlobalLoading(true);
-      try {
-        let parsed = null;
-      const activeUserObj = state.teachers.find((t) => t.id === state.activeTeacherId);
-      const isProktorSession = activeUserObj && String(activeUserObj.role || '').toLowerCase() === 'proktor';
-
-      if (isProktorSession) {
-        const res = await fetch(targetUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'getProktorData' }),
-        });
-        parsed = await res.json();
-      } else {
-        const sep = targetUrl.includes('?') ? '&' : '?';
-        const modeParam = (forceFull || (activeUserObj && activeUserObj.role === 'guru')) ? '' : '&mode=student';
-        const res = await fetch(`${targetUrl}${sep}t=${Date.now()}${modeParam}`, { method: 'GET' });
-        const text = await res.text();
-        parsed = JSON.parse(text);
+    // 1. Ambil daftar guru (ringan, hanya metadata akun)
+    const { data: teachersData } = await sbClient.from('teachers').select('*');
+    if (Array.isArray(teachersData) && teachersData.length > 0) {
+      const activeBeforeSync = state.activeTeacherId
+        ? state.teachers.find((t) => t.id === state.activeTeacherId)
+        : null;
+      const merged = mergeTeachersWithSeeds(teachersData);
+      if (activeBeforeSync && !merged.some((t) => t.id === activeBeforeSync.id)) {
+        merged.unshift(activeBeforeSync);
       }
+      state.teachers = merged;
 
-        const data = parsed && parsed.data ? parsed.data : parsed;
-        if (parsed && parsed.ok && data) {
-          if (Array.isArray(data.teachers)) {
-            const activeBeforeSync = state.activeTeacherId
-              ? state.teachers.find((t) => t.id === state.activeTeacherId)
-              : null;
-            const merged = mergeTeachersWithSeeds(data.teachers);
-            if (activeBeforeSync && !merged.some((t) => t.id === activeBeforeSync.id)) {
-              merged.unshift(activeBeforeSync);
-            }
-            state.teachers = merged;
-
-            const proktorWithKey = state.teachers.find((t) => extractGeminiKeyFromProktorCode(t.proktorCode));
-            if (proktorWithKey) {
-              const syncedKey = extractGeminiKeyFromProktorCode(proktorWithKey.proktorCode);
-              if (syncedKey) {
-                try {
-                  localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, syncedKey);
-                } catch {}
-              }
-            }
-          }
-          if (Array.isArray(data.tps)) {
-            state.tps = data.tps;
-          }
-          if (Array.isArray(data.blueprints)) {
-            state.blueprints = data.blueprints;
-          }
-          if (Array.isArray(data.questions)) {
-            state.questions = data.questions.map(normalizeQuestionRecord);
-          }
-          if (Array.isArray(data.sessions)) {
-            state.sessions = deduplicateSessionsList(data.sessions);
-          }
-          if (Array.isArray(data.registrations)) {
-            state.teacherRegistrations = data.registrations;
-          }
-
-          const ws = getWorkspaceTeacher();
-          if (ws) {
-            state.examDurationInput = Number(ws.durationMinutes) || 60;
-            const wsQCount = state.questions.filter((q) => isOwnedByTeacher(q, ws)).length;
-            state.examQuestionCountInput =
-              wsQCount > 0
-                ? Math.min(wsQCount, Number(ws.targetQuestionCount) || wsQCount)
-                : Number(ws.targetQuestionCount) || 5;
-          }
-
-          state.spreadsheetStatus = {
-            connected: true,
-            lastSync: new Date().toISOString(),
-            error: null,
-          };
-          saveLocalBackupDb();
-          renderApp();
-          if (!silent) showToast('Data berhasil disinkronkan dengan Google Spreadsheet!');
-          return true;
+      const proktorWithKey = state.teachers.find((t) => extractGeminiKeyFromProktorCode(t.proktorCode));
+      if (proktorWithKey) {
+        const syncedKey = extractGeminiKeyFromProktorCode(proktorWithKey.proktorCode);
+        if (syncedKey) {
+          try { localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, syncedKey); } catch {}
         }
-        return false;
-      } catch (err) {
-        state.spreadsheetStatus.error = String(err);
-        if (!silent) showToast('Gagal menyinkronkan dengan Spreadsheet, menggunakan penyimpanan lokal.', 'warning');
-        return false;
-      } finally {
-        if (!silent) setGlobalLoading(false);
       }
     }
 
+    // 2. Query terfilter sesuai peran agar 1.000 guru & 1.000 siswa tidak saling membebani
+    let qQuery = sbClient.from('questions').select('*');
+    let tpQuery = sbClient.from('tps').select('*');
+    let sessQuery = sbClient.from('sessions').select('*');
+
+    if (isGuruSession && !isProktorSession) {
+      qQuery = qQuery.eq('teacherId', activeUserObj.id);
+      tpQuery = tpQuery.eq('teacherId', activeUserObj.id);
+      sessQuery = sessQuery.eq('teacherId', activeUserObj.id);
+    } else if (!isProktorSession && !forceFull) {
+      const activeToken = String(state.studentTokenInput || state.activeExamToken || '').trim();
+      if (activeToken) {
+        qQuery = qQuery.eq('teacherToken', activeToken);
+        tpQuery = tpQuery.limit(0);
+        sessQuery = sessQuery.limit(0);
+      } else {
+        qQuery = qQuery.limit(0);
+        tpQuery = tpQuery.limit(0);
+        sessQuery = sessQuery.limit(0);
+      }
+    }
+
+    const [qRes, tpRes, sessRes, bpRes, regRes] = await Promise.all([
+      qQuery,
+      tpQuery,
+      sessQuery,
+      isGuruSession || isProktorSession ? sbClient.from('blueprints').select('*') : Promise.resolve({ data: [] }),
+      isProktorSession ? sbClient.from('registrations').select('*') : Promise.resolve({ data: [] }),
+    ]);
+
+    if (Array.isArray(tpRes.data)) state.tps = tpRes.data;
+    if (Array.isArray(bpRes.data)) state.blueprints = bpRes.data.map((b) => b.data || b);
+    if (Array.isArray(qRes.data)) state.questions = qRes.data.map(normalizeQuestionRecord);
+    if (Array.isArray(sessRes.data)) state.sessions = deduplicateSessionsList(sessRes.data);
+    if (Array.isArray(regRes.data)) state.teacherRegistrations = regRes.data.map((r) => r.data || r);
+
+    const ws = getWorkspaceTeacher();
+    if (ws) {
+      state.examDurationInput = Number(ws.durationMinutes || ws.examDurationMinutes) || 60;
+      const wsQCount = state.questions.filter((q) => isOwnedByTeacher(q, ws)).length;
+      state.examQuestionCountInput =
+        wsQCount > 0
+          ? Math.min(wsQCount, Number(ws.targetQuestionCount) || wsQCount)
+          : Number(ws.targetQuestionCount) || 5;
+    }
+
+    state.spreadsheetStatus = {
+      connected: true,
+      lastSync: new Date().toISOString(),
+      error: null,
+    };
+    saveLocalBackupDb();
+    renderApp();
+    if (!silent) showToast('Data berhasil disinkronkan dengan Cloud Server (Supabase)!');
+    return true;
+  } catch (err) {
+    state.spreadsheetStatus.error = String(err);
+    if (!silent) showToast('Gagal menyinkronkan dengan Cloud, menggunakan penyimpanan lokal.', 'warning');
+    return false;
+  } finally {
+    if (!silent) setGlobalLoading(false);
+  }
+}
     async function saveRecordUnified(table, id, data) {
       const recordId = id || `${table}_${Date.now()}_${Math.floor(Math.random() * 9000)}`;
       const record = { ...data, id: recordId };
