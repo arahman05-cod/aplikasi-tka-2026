@@ -1512,16 +1512,20 @@ function getTodayDateKey() {
       }
 
       return {
-        ...raw,
-        stimulusImage: String(raw.stimulusImage || '').trim(),
-        stimulusCaption: String(raw.stimulusCaption || '').trim(),
-        options,
-        correctAnswer,
-        weight: Number(raw.weight) || 20,
-        order: Number(raw.order) || 1,
-        optionBalance: evaluateOptionBalance(options),
-        analysis,
-      };
+    ...raw,
+    stimulusGroupId: String(raw.stimulusGroupId || (analysis && analysis.stimulusGroupId) || '').trim(),
+    stimulusGroupImage: String(raw.stimulusGroupImage || (analysis && analysis.stimulusGroupImage) || '').trim(),
+    stimulusTitle: String(raw.stimulusTitle || (analysis && analysis.stimulusTitle) || '').trim(),
+    stimulusText: String(raw.stimulusText || (analysis && analysis.stimulusText) || '').trim(),
+    stimulusImage: String(raw.stimulusImage || '').trim(),
+    stimulusCaption: String(raw.stimulusCaption || '').trim(),
+    options,
+    correctAnswer,
+    weight: Number(raw.weight) || 20,
+    order: Number(raw.order) || 1,
+    optionBalance: evaluateOptionBalance(options),
+    analysis,
+  };
     }
 
     function deduplicateSessionsList(sessions) {
@@ -7267,7 +7271,7 @@ Berikan penilaian OBJEKTIF dan KRITIS:
   const reader = new FileReader();
   reader.onload = function (ev) {
     const img = new Image();
-    img.onload = function () {
+    img.onload = async function () {
       const canvas = document.createElement('canvas');
       const maxWidth = 720;
       const scale = img.width > maxWidth ? maxWidth / img.width : 1;
@@ -7276,13 +7280,13 @@ Berikan penilaian OBJEKTIF dan KRITIS:
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-      // Kompres ke WebP/JPEG ringan (< 35.000 karakter) agar muat di sel Google Spreadsheet
+      // Kompres ke WebP/JPEG ringan (< 42.000 karakter) agar muat di sel Google Spreadsheet
       let compressedBase64 = canvas.toDataURL('image/webp', 0.72);
       if (compressedBase64.length > 42000) {
         compressedBase64 = canvas.toDataURL('image/jpeg', 0.55);
       }
       if (compressedBase64.length > 48000) {
-        alert('Gambar terlalu kompleks untuk disimpan ke Spreadsheet. Gunakan gambar yang lebih sederhana atau tempel URL gambar.');
+        alert('Gambar terlalu kompleks untuk disimpan ke Spreadsheet. Gunakan gambar yang lebih sederhana.');
         input.value = '';
         return;
       }
@@ -7305,18 +7309,35 @@ Berikan penilaian OBJEKTIF dan KRITIS:
       });
 
       saveLocalBackupDb();
-      if (isSpreadsheetMode() && updatedQuestions.length > 0) {
-        updatedQuestions.forEach((q) => syncQuestionToSpreadsheet(q));
-      }
       renderApp();
-      showToast('Gambar naskah dikompres & disimpan permanen ke database.');
+
+      if (updatedQuestions.length > 0 && typeof postToSpreadsheet === 'function') {
+        try {
+          const items = updatedQuestions.map((q) => ({
+            table: 'questions',
+            data: {
+              ...q,
+              optionsJson: q.optionsJson || JSON.stringify(q.options || []),
+              correctAnswerJson: q.correctAnswerJson || JSON.stringify(q.correctAnswer ?? 0),
+              analysisJson: JSON.stringify(q.analysis || {}),
+            },
+          }));
+          await postToSpreadsheet({ action: 'batchUpsert', items });
+          showToast('Gambar naskah berhasil disimpan permanen ke Spreadsheet!');
+        } catch (err) {
+          console.error('Gagal simpan gambar ke Spreadsheet:', err);
+          showToast('Tersimpan lokal, namun gagal sinkron ke Spreadsheet.', 'warning');
+        }
+      } else {
+        showToast('Gambar naskah stimulus berhasil ditautkan.');
+      }
     };
     img.src = ev.target.result;
   };
   reader.readAsDataURL(file);
 };
 
-window.handleRemoveStimulusGroupImage = function (groupId) {
+window.handleRemoveStimulusGroupImage = async function (groupId) {
   const updatedQuestions = [];
   state.questions = state.questions.map((q) => {
     const gId = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
@@ -7334,12 +7355,29 @@ window.handleRemoveStimulusGroupImage = function (groupId) {
     }
     return q;
   });
+
   saveLocalBackupDb();
-  if (isSpreadsheetMode() && updatedQuestions.length > 0) {
-    updatedQuestions.forEach((q) => syncQuestionToSpreadsheet(q));
-  }
   renderApp();
-  showToast('Gambar naskah stimulus dihapus.');
+
+  if (updatedQuestions.length > 0 && typeof postToSpreadsheet === 'function') {
+    try {
+      const items = updatedQuestions.map((q) => ({
+        table: 'questions',
+        data: {
+          ...q,
+          optionsJson: q.optionsJson || JSON.stringify(q.options || []),
+          correctAnswerJson: q.correctAnswerJson || JSON.stringify(q.correctAnswer ?? 0),
+          analysisJson: JSON.stringify(q.analysis || {}),
+        },
+      }));
+      await postToSpreadsheet({ action: 'batchUpsert', items });
+      showToast('Gambar naskah stimulus dihapus dari Spreadsheet.');
+    } catch (err) {
+      console.error('Gagal hapus gambar dari Spreadsheet:', err);
+    }
+  } else {
+    showToast('Gambar naskah stimulus dihapus.');
+  }
 };
                     const stimGroupImage = q.stimulusGroupImage || (q.analysis && q.analysis.stimulusGroupImage) || '';
                     if (isGroupStart) {
