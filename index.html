@@ -890,7 +890,7 @@ function doPost(e) {
       const reader = new FileReader();
       reader.onload = function (evt) {
         const img = new Image();
-        img.onload = function () {
+        img.onload = async function () {
           const compressWithParams = (maxWidth, quality) => {
             const canvas = document.createElement('canvas');
             let w = img.width;
@@ -924,7 +924,8 @@ function doPost(e) {
             );
             return;
           }
-          state.qForm.stimulusImage = compressed;
+          const uploadedUrl = await uploadImageToSupabaseStorage(compressed, 'stimulus');
+        state.qForm.stimulusImage = uploadedUrl;
           renderApp();
           showToast('Gambar stimulus berhasil dikompresi dan siap disimpan!');
         };
@@ -932,7 +933,27 @@ function doPost(e) {
       };
       reader.readAsDataURL(file);
     }
-
+async function uploadImageToSupabaseStorage(dataUrl, prefix = 'img') {
+  try {
+    if (!sbClient || !String(dataUrl || '').startsWith('data:image/')) return dataUrl;
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    const fileName = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await sbClient.storage
+      .from('stimulus-images')
+      .upload(fileName, blob, { contentType: blob.type, upsert: true });
+    if (error) {
+      console.warn('Gagal upload ke Supabase Storage, pakai fallback lokal:', error.message);
+      return dataUrl;
+    }
+    const { data } = sbClient.storage.from('stimulus-images').getPublicUrl(fileName);
+    return data?.publicUrl || dataUrl;
+  } catch (e) {
+    console.warn('Error uploadImageToSupabaseStorage:', e);
+    return dataUrl;
+  }
+}
     function clearStimulusImage() {
       state.qForm.stimulusImage = '';
       state.qForm.stimulusCaption = '';
@@ -977,6 +998,7 @@ async function handleGroupStimulusImageUpload(inputEl, startQuestionId) {
         showToast('Ukuran gambar terlalu kompleks untuk sel Spreadsheet. Gunakan gambar yang lebih sederhana.', 'warning', 'Ukuran Gambar Besar');
         return;
       }
+      compressed = await uploadImageToSupabaseStorage(compressed, 'group');
       const targetQ = state.questions.find((x) => x.id === startQuestionId);
       if (!targetQ) return;
       let targetAn = targetQ.analysis || {};
@@ -7319,7 +7341,7 @@ Berikan penilaian OBJEKTIF dan KRITIS:
         input.value = '';
         return;
       }
-
+compressedBase64 = await uploadImageToSupabaseStorage(compressedBase64, 'group_card');
       const updatedQuestions = [];
       state.questions = state.questions.map((q) => {
         const gId = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
