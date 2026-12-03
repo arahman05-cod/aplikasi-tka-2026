@@ -7348,7 +7348,7 @@ compressedBase64 = await uploadImageToSupabaseStorage(compressedBase64, 'group_c
           const gid = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
           const isMatch = groupId
             ? (gid === groupId)
-            : (String(q.id) === String(input?.dataset?.questionId || '') || (!gid && (q.stimulusGroupText || (q.analysis && q.analysis.stimulusGroupText))));
+            : (String(q.id) === String(input?.dataset?.qid || input?.dataset?.questionId || '') || (!gid && (q.stimulusGroupText || (q.analysis && q.analysis.stimulusGroupText))));
           if (isMatch) {
             const finalGid = gid || fallbackGroupId;
             const updatedAnalysis = {
@@ -7439,7 +7439,11 @@ window.handleRemoveStimulusGroupImage = async function (groupId) {
     showToast('Gambar naskah stimulus dihapus.');
   }
 };
-                    const stimGroupImage = q.stimulusGroupImage || (q.analysis && q.analysis.stimulusGroupImage) || '';
+                    let parsedQAn = q.analysis || {};
+if (!parsedQAn.stimulusGroupImage && typeof q.analysisJson === 'string' && q.analysisJson) {
+  try { parsedQAn = { ...parsedQAn, ...JSON.parse(q.analysisJson) }; } catch (e) {}
+}
+const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '';
                     if (isGroupStart) {
                       let endIdx = idx;
                       if (stimGroupId) {
@@ -7465,7 +7469,7 @@ window.handleRemoveStimulusGroupImage = async function (groupId) {
               stimGroupId
                 ? `<label class="cursor-pointer px-2.5 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px] inline-flex items-center gap-1">
                     🖼️ ${stimGroupImage ? 'Ganti Gambar Naskah' : '+ Gambar Naskah'}
-                    <input type="file" accept="image/*" class="hidden" onchange="handleUploadStimulusGroupImage('${escapeHtml(stimGroupId)}', this)" />
+                    <input type="file" accept="image/*" data-qid="${escapeHtml(q.id)}" class="hidden" onchange="handleUploadStimulusGroupImage('${escapeHtml(stimGroupId)}', this)" />
                   </label>`
                 : ''
             }
