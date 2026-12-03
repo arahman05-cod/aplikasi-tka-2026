@@ -937,7 +937,111 @@ function doPost(e) {
       state.qForm.stimulusCaption = '';
       renderApp();
     }
+async function handleGroupStimulusImageUpload(inputEl, startQuestionId) {
+  const file = inputEl?.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    showToast('Pilih file gambar yang valid (PNG, JPG, atau WebP).', 'error', 'Format Tidak Didukung');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = function (evt) {
+    const img = new Image();
+    img.onload = async function () {
+      const compressWithParams = (maxWidth, quality) => {
+        const canvas = document.createElement('canvas');
+        let w = img.width;
+        let h = img.height;
+        if (w > maxWidth) {
+          h = Math.round((h * maxWidth) / w);
+          w = maxWidth;
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        let dataUrl = canvas.toDataURL('image/webp', quality);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        return dataUrl;
+      };
+      let compressed = compressWithParams(720, 0.75);
+      if (compressed.length > 42000) {
+        compressed = compressWithParams(520, 0.6);
+      }
+      if (compressed.length > 48000) {
+        showToast('Ukuran gambar terlalu kompleks untuk sel Spreadsheet. Gunakan gambar yang lebih sederhana.', 'warning', 'Ukuran Gambar Besar');
+        return;
+      }
+      const targetQ = state.questions.find((x) => x.id === startQuestionId);
+      if (!targetQ) return;
+      let targetAn = targetQ.analysis || {};
+      if (!targetAn.stimulusGroupId && typeof targetQ.analysisJson === 'string' && targetQ.analysisJson) {
+        try { targetAn = { ...targetAn, ...JSON.parse(targetQ.analysisJson) }; } catch (e) {}
+      }
+      const groupId = targetQ.stimulusGroupId || targetAn.stimulusGroupId || '';
+      const groupQs = groupId
+        ? state.questions.filter((x) => {
+            let xAn = x.analysis || {};
+            if (!xAn.stimulusGroupId && typeof x.analysisJson === 'string' && x.analysisJson) {
+              try { xAn = { ...xAn, ...JSON.parse(x.analysisJson) }; } catch (e) {}
+            }
+            return (x.stimulusGroupId || xAn.stimulusGroupId || '') === groupId;
+          })
+        : [targetQ];
+      for (const item of groupQs) {
+        let baseAn = item.analysis || {};
+        if (typeof item.analysisJson === 'string' && item.analysisJson) {
+          try { baseAn = { ...JSON.parse(item.analysisJson), ...baseAn }; } catch (e) {}
+        }
+        const nextAn = { ...baseAn, stimulusGroupImage: compressed };
+        item.stimulusGroupImage = compressed;
+        item.analysis = nextAn;
+        item.analysisJson = JSON.stringify(nextAn);
+        await saveRecordUnified('questions', item.id, item);
+      }
+      renderApp();
+      showToast('Foto Naskah Stimulus berhasil diunggah & disimpan!', 'success', 'Tersimpan');
+    };
+    img.src = evt.target.result;
+  };
+  reader.readAsDataURL(file);
+}
 
+async function clearGroupStimulusImage(startQuestionId) {
+  const targetQ = state.questions.find((x) => x.id === startQuestionId);
+  if (!targetQ) return;
+  let targetAn = targetQ.analysis || {};
+  if (!targetAn.stimulusGroupId && typeof targetQ.analysisJson === 'string' && targetQ.analysisJson) {
+    try { targetAn = { ...targetAn, ...JSON.parse(targetQ.analysisJson) }; } catch (e) {}
+  }
+  const groupId = targetQ.stimulusGroupId || targetAn.stimulusGroupId || '';
+  const groupQs = groupId
+    ? state.questions.filter((x) => {
+        let xAn = x.analysis || {};
+        if (!xAn.stimulusGroupId && typeof x.analysisJson === 'string' && x.analysisJson) {
+          try { xAn = { ...xAn, ...JSON.parse(x.analysisJson) }; } catch (e) {}
+        }
+        return (x.stimulusGroupId || xAn.stimulusGroupId || '') === groupId;
+      })
+    : [targetQ];
+  for (const item of groupQs) {
+    let baseAn = item.analysis || {};
+    if (typeof item.analysisJson === 'string' && item.analysisJson) {
+      try { baseAn = { ...JSON.parse(item.analysisJson), ...baseAn }; } catch (e) {}
+    }
+    delete baseAn.stimulusGroupImage;
+    item.stimulusGroupImage = '';
+    item.analysis = baseAn;
+    item.analysisJson = JSON.stringify(baseAn);
+    await saveRecordUnified('questions', item.id, item);
+  }
+  renderApp();
+  showToast('Foto Naskah Stimulus dihapus.', 'info', 'Dihapus');
+}
     function formatWaktuID(isoStr) {
       if (!isoStr) return '-';
       try {
@@ -4312,9 +4416,13 @@ ATURAN WAJIB PENYUSUNAN SOAL TKA BERBASIS NASKAH STIMULUS TERPADU (TESTLET):
       }
       const rawStimulusText = String(q.stimulusText || anWord.stimulusText || q.naskah || q.wacana || '').trim();
       const rawQuestionText = String(q.questionText || q.stem || q.soal || q.text || '').trim();
-      const stimulusTextWordHtml = rawStimulusText
-        ? `<div style="margin: 4px 0 8px 0; padding: 8px 10px; background-color: #f8fafc; border-left: 3px solid #94a3b8; font-size: 9.5pt; line-height: 1.45; color: #1e293b;">${renderMathForWordHtml(rawStimulusText, true)}</div>`
-        : '';
+      const rawGroupImage = String(q.stimulusGroupImage || anWord.stimulusGroupImage || '').trim();
+const groupImageWordHtml = rawGroupImage
+  ? `<div style="margin: 4px 0 8px 0; text-align: center;"><img src="${escapeHtml(rawGroupImage)}" alt="Foto Naskah" style="max-width: 440px; max-height: 280px;" /></div>`
+  : '';
+const stimulusTextWordHtml = (rawStimulusText || groupImageWordHtml)
+  ? `<div style="margin: 4px 0 8px 0; padding: 8px 10px; background-color: #f8fafc; border-left: 3px solid #94a3b8; font-size: 9.5pt; line-height: 1.45; color: #1e293b;">${groupImageWordHtml}${rawStimulusText ? renderMathForWordHtml(rawStimulusText, true) : ''}</div>`
+  : '';
       const stimulusWordHtml = (q.stimulusImage
         ? `<div style="margin: 6px 0 8px 0; text-align: center;"><img src="${escapeHtml(q.stimulusImage)}" alt="Stimulus" style="max-width: 420px; max-height: 260px;" />${q.stimulusCaption ? `<div style="font-size: 8.5pt; color: #64748b; margin-top: 3px;">${escapeHtml(q.stimulusCaption)}</div>` : ''}</div>`
         : '') + stimulusTextWordHtml;
@@ -6288,18 +6396,20 @@ Berikan penilaian OBJEKTIF dan KRITIS:
                   else break;
                 }
               }
-              const rangeText = endIdx > startIdx ? `Digunakan untuk Soal No. ${startIdx + 1} s.d. ${endIdx + 1}` : `Naskah Stimulus Soal No. ${startIdx + 1}`;
-              return `
-                <div class="p-4 sm:p-5 rounded-xl bg-sky-50/80 border-l-4 border-[#0095ff] border border-sky-200/80 space-y-2 shadow-xs">
-                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200/80 pb-2">
-                    <span class="px-2.5 py-0.5 rounded-md bg-[#002b7a] text-white text-[11px] font-extrabold tracking-wide">Naskah Stimulus &bull; ${rangeText}</span>
-                    ${sTitle ? `<span class="text-xs font-extrabold text-[#002b7a]">${escapeHtml(sTitle)}</span>` : ''}
-                  </div>
-                  <div class="leading-relaxed text-slate-800 whitespace-pre-line ${fontSizeClass}">
-                    ${renderMathHtml(sText, true)}
-                  </div>
-                </div>
-              `;
+             const sGroupImage = currentQ.stimulusGroupImage || (currentQ.analysis && currentQ.analysis.stimulusGroupImage) || '';
+          const rangeText = endIdx > startIdx ? `Digunakan untuk Soal No. ${startIdx + 1} s.d. ${endIdx + 1}` : `Naskah Stimulus Soal No. ${startIdx + 1}`;
+          return `
+            <div class="p-4 sm:p-5 rounded-xl bg-sky-50/80 border-l-4 border-[#0095ff] border border-sky-200/80 space-y-2 shadow-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200/80 pb-2">
+                <span class="px-2.5 py-0.5 rounded-md bg-[#002b7a] text-white text-[11px] font-extrabold tracking-wide">Naskah Stimulus &bull; ${rangeText}</span>
+                ${sTitle ? `<span class="text-xs font-extrabold text-[#002b7a]">${escapeHtml(sTitle)}</span>` : ''}
+              </div>
+              ${sGroupImage ? `<div class="flex justify-center py-1"><img src="${escapeHtml(sGroupImage)}" alt="Foto Naskah Stimulus" onclick="state.imageZoomModal={src:this.src,caption:'Foto Naskah Stimulus Soal'};renderModals()" class="max-h-64 w-auto rounded-lg border border-sky-200 bg-white object-contain cursor-zoom-in" /></div>` : ''}
+              <div class="leading-relaxed text-slate-800 whitespace-pre-line ${fontSizeClass}">
+                ${renderMathHtml(sText, true)}
+              </div>
+            </div>
+          `;
             })()}
             ${
               currentQ.stimulusImage
@@ -7036,42 +7146,142 @@ Berikan penilaian OBJEKTIF dan KRITIS:
                         ? `<button type="button" onclick="resetBlueprintForm()" class="px-4 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold">Batal</button>`
                         : ''
                     }
-                    <button type="submit" class="px-5 py-2 rounded-xl bg-[#002b7a] hover:bg-blue-900 text-white font-bold">
-                      ${state.bpForm.editingId ? 'Simpan Perubahan Kisi-Kisi' : '+ Tambah Baris Kisi-Kisi'}
-                    </button>
-                  </div>
-                </form>
-              </div>
-
-              <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div class="overflow-x-auto">
-                  <table class="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr class="bg-slate-100 text-slate-700 border-b border-slate-200 font-bold">
-                        <th class="p-3 text-center w-16">No</th>
-                        <th class="p-3 w-20">TP</th>
-                        <th class="p-3 w-44">Pembelajaran Mendalam</th>
-                        <th class="p-3 w-48">Materi &amp; Stimulus</th>
-                        <th class="p-3">Indikator Soal</th>
-                        <th class="p-3 text-right w-36">Level &amp; Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-200">${bpRowsHtml}</tbody>
-                  </table>
+                    const stimGroupId = q.stimulusGroupId || an.stimulusGroupId || '';
+      const stimTitle = q.stimulusTitle || an.stimulusTitle || '';
+      const stimText = q.stimulusText || an.stimulusText || '';
+      const stimGroupImage = q.stimulusGroupImage || an.stimulusGroupImage || '';
+      let groupHeaderHtml = '';
+      if (stimText || stimGroupImage) {
+        const prevQ = idx > 0 ? wsQuestions[idx - 1] : null;
+        let prevAn = prevQ ? (prevQ.analysis || {}) : {};
+        if (prevQ && !prevAn.stimulusGroupId && typeof prevQ.analysisJson === 'string') {
+          try { prevAn = { ...prevAn, ...JSON.parse(prevQ.analysisJson) }; } catch (e) {}
+        }
+        const prevGroupId = prevQ ? (prevQ.stimulusGroupId || prevAn.stimulusGroupId || '') : '';
+        const isGroupStart = !stimGroupId || stimGroupId !== prevGroupId;
+        if (isGroupStart) {
+          let endIdx = idx;
+          if (stimGroupId) {
+            while (endIdx + 1 < wsQuestions.length) {
+              const nextQ = wsQuestions[endIdx + 1];
+              let nextAn = nextQ.analysis || {};
+              if (!nextAn.stimulusGroupId && typeof nextQ.analysisJson === 'string') {
+                try { nextAn = { ...nextAn, ...JSON.parse(nextQ.analysisJson) }; } catch (e) {}
+              }
+              const nextGroupId = nextQ.stimulusGroupId || nextAn.stimulusGroupId || '';
+              if (nextGroupId === stimGroupId) endIdx++;
+              else break;
+            }
+          }
+          const rangeLabel = endIdx > idx ? `Untuk Soal No. ${idx + 1} s.d. ${endIdx + 1}` : `Untuk Soal No. ${idx + 1}`;
+          groupHeaderHtml = `
+            <div class="bg-sky-50/90 border-l-4 border-[#0095ff] rounded-xl p-4 mb-2.5 shadow-sm space-y-2 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-[#002b7a] text-white font-extrabold text-[11px]">Naskah Stimulus TKA &bull; ${rangeLabel}</span>
+                  ${stimTitle ? `<span class="font-bold text-[#002b7a]">${escapeHtml(stimTitle)}</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <label class="cursor-pointer px-2.5 py-1 rounded-lg bg-white hover:bg-sky-100 border border-sky-300 text-[#002b7a] font-bold text-[11px]">
+                    &#128247; ${stimGroupImage ? 'Ganti Foto Naskah' : 'Unggah Foto Naskah'}
+                    <input type="file" accept="image/*" onchange="handleGroupStimulusImageUpload(this, '${q.id}')" class="hidden" />
+                  </label>
+                  ${stimGroupImage ? `<button type="button" onclick="clearGroupStimulusImage('${q.id}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-[11px]">Hapus Foto</button>` : ''}
                 </div>
               </div>
+              ${stimGroupImage ? `<div class="pt-1 flex justify-center"><img src="${escapeHtml(stimGroupImage)}" alt="Foto Naskah Stimulus" onclick="state.imageZoomModal={src:this.src,caption:${JSON.stringify(stimTitle || 'Foto Naskah Stimulus TKA')}};renderModals()" class="max-h-56 w-auto rounded-lg border border-sky-200 bg-white object-contain cursor-zoom-in" /></div>` : ''}
+              ${stimText ? `<div class="text-slate-800 leading-relaxed whitespace-pre-line pt-1">${renderMathHtml(stimText, true)}</div>` : ''}
             </div>
           `;
-        } else {
-          // Sub-tab 3: Bank Soal TKA & Telaah Kritis
-          let optionsEditorHtml = '';
-          if (state.qForm.type === 'BENAR_SALAH') {
-            optionsEditorHtml = `
-              <div class="space-y-2">
-                <div class="flex items-center justify-between">
-                  <label class="font-bold text-slate-700">Daftar Pernyataan &amp; Kunci Benar/Salah</label>
-                  <button type="button" onclick="state.qForm.statements.push('');state.qForm.correctBs.push(true);renderApp()" class="px-2.5 py-1 rounded bg-sky-100 text-[#002b7a] font-bold">+ Pernyataan</button>
+        }
+      }
+
+      return `
+        ${groupHeaderHtml}
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-1 rounded-lg bg-[#002b7a] text-white font-extrabold">No. ${idx + 1}</span>
+              <span class="px-2 py-0.5 rounded bg-sky-100 text-[#002b7a] font-bold">${escapeHtml(q.type)}</span>
+              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">${escapeHtml(q.tpCode || 'TP.1')} &bull; Bobot ${q.weight}</span>
+              <span class="px-2 py-0.5 rounded-full font-bold ${badgeColor}">Kelayakan TKA: ${score}%</span>
+              ${(() => {
+                let src = '';
+                try {
+                  const parsed = typeof q.analysisJson === 'string' ? JSON.parse(q.analysisJson) : (q.analysis || {});
+                  src = parsed.generationSource || '';
+                } catch (e) {}
+                if (src === 'CADANGAN') {
+                  return `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">Sistem Cadangan</span>`;
+                }
+                if (src === 'GEMINI') {
+                  return `<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold">AI Gemini</span>`;
+                }
+                return '';
+              })()}
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" ${isFirst ? 'disabled' : ''} onclick="handleMoveQuestionOrder('${q.id}', 'up')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-35 text-slate-700 font-bold">&uarr;</button>
+              <button type="button" ${isLast ? 'disabled' : ''} onclick="handleMoveQuestionOrder('${q.id}', 'down')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-35 text-slate-700 font-bold">&darr;</button>
+              <button type="button" onclick="state.analysisModal={number:${idx + 1},question:state.questions.find(x=>x.id==='${q.id}')};renderModals()" class="px-2.5 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold">Telaah</button>
+              <button type="button" onclick="handleEditQuestion('${q.id}')" class="px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold">Edit</button>
+              <button type="button" onclick="handleDeleteQuestion('${q.id}')" class="px-2.5 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold">Hapus</button>
+            </div>
+          </div>
+
+          ${
+            q.stimulusImage
+              ? `
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-3">
+                  <img src="${escapeHtml(q.stimulusImage)}" alt="Stimulus" onclick="state.imageZoomModal={src:this.src,caption:${JSON.stringify(q.stimulusCaption || 'Gambar Stimulus Soal No. ' + (idx + 1))}};renderModals()" class="w-16 h-12 rounded object-cover border border-slate-300 cursor-zoom-in shrink-0" />
+                  <div class="min-w-0 text-[11px] text-slate-600">
+                    <span class="font-bold text-[#002b7a] block">Gambar Stimulus Terlampir</span>
+                    <span class="truncate block">${escapeHtml(q.stimulusCaption || 'Klik gambar untuk memperbesar')}</span>
+                  </div>
                 </div>
+              `
+              : ''
+          }
+
+          <div class="text-slate-800 leading-relaxed font-medium">${renderMathHtml(q.questionText, true)}</div>
+
+          <div class="pt-2 border-t border-slate-100 space-y-1 text-[11px]">
+            ${(q.options || [])
+              .map((opt, oIdx) => {
+                let keyBadge = '';
+                if (q.type === 'PG' && q.correctAnswer === oIdx) {
+                  keyBadge = `<span class="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold">Kunci</span>`;
+                } else if (q.type === 'PG_KOMPLEKS' && Array.isArray(q.correctAnswer) && q.correctAnswer.includes(oIdx)) {
+                  keyBadge = `<span class="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold">Kunci</span>`;
+                } else if (q.type === 'BENAR_SALAH' && Array.isArray(q.correctAnswer)) {
+                  const tVal = q.correctAnswer[oIdx];
+                  keyBadge = tVal === true
+                    ? `<span class="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold">Benar</span>`
+                    : `<span class="ml-1.5 px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 font-bold">Salah</span>`;
+                }
+                return `<div class="text-slate-700">&bull; ${renderMathHtml(opt, true)} ${keyBadge}</div>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="font-extrabold text-[#002b7a] text-sm">Tambah / Edit Butir Soal TKA</h4>
+            <p class="text-[11px] text-slate-500">Pilih tipe soal, isi pertanyaan, dan atur kunci jawaban secara manual.</p>
+          </div>
+          ${
+            state.qForm.editingId
+              ? `<button type="button" onclick="resetQuestionForm()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold">Batal Edit</button>`
+              : ''
+          }
+        </div>
                 ${state.qForm.statements
                   .map(
                     (st, idx) => `
