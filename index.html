@@ -7261,57 +7261,82 @@ Berikan penilaian OBJEKTIF dan KRITIS:
                     }
                     const prevGroupId = prevQ ? (prevQ.stimulusGroupId || prevAn.stimulusGroupId || '') : '';
                     const isGroupStart = !stimGroupId || stimGroupId !== prevGroupId;
-                    window.handleUploadStimulusGroupImage = function (groupId, input) {
+                   window.handleUploadStimulusGroupImage = function (groupId, input) {
   const file = input?.files?.[0];
   if (!file) return;
-  if (file.size > 2 * 1024 * 1024) {
-    alert('Ukuran gambar naskah maksimal 2 MB agar ringan saat dimuat siswa.');
-    input.value = '';
-    return;
-  }
   const reader = new FileReader();
   reader.onload = function (ev) {
-    const base64Img = ev.target.result;
-    state.questions = state.questions.map((q) => {
-      const gId = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
-      if (gId === groupId) {
-        return {
-          ...q,
-          stimulusGroupImage: base64Img,
-          analysis: { ...(q.analysis || {}), stimulusGroupImage: base64Img },
-        };
+    const img = new Image();
+    img.onload = function () {
+      const canvas = document.createElement('canvas');
+      const maxWidth = 720;
+      const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      // Kompres ke WebP/JPEG ringan (< 35.000 karakter) agar muat di sel Google Spreadsheet
+      let compressedBase64 = canvas.toDataURL('image/webp', 0.72);
+      if (compressedBase64.length > 42000) {
+        compressedBase64 = canvas.toDataURL('image/jpeg', 0.55);
       }
-      return q;
-    });
-    saveLocalBackupDb();
-    if (isSpreadsheetMode()) {
-      const affected = state.questions.filter(
-        (q) => (q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId)) === groupId
-      );
-      affected.forEach((q) => syncQuestionToSpreadsheet(q));
-    }
-    renderApp();
-    showToast('Gambar naskah stimulus berhasil diunggah dan ditautkan ke grup soal.');
+      if (compressedBase64.length > 48000) {
+        alert('Gambar terlalu kompleks untuk disimpan ke Spreadsheet. Gunakan gambar yang lebih sederhana atau tempel URL gambar.');
+        input.value = '';
+        return;
+      }
+
+      const updatedQuestions = [];
+      state.questions = state.questions.map((q) => {
+        const gId = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
+        if (gId === groupId) {
+          const updatedAnalysis = { ...(q.analysis || {}), stimulusGroupImage: compressedBase64 };
+          const updatedQ = {
+            ...q,
+            stimulusGroupImage: compressedBase64,
+            analysis: updatedAnalysis,
+            analysisJson: JSON.stringify(updatedAnalysis),
+          };
+          updatedQuestions.push(updatedQ);
+          return updatedQ;
+        }
+        return q;
+      });
+
+      saveLocalBackupDb();
+      if (isSpreadsheetMode() && updatedQuestions.length > 0) {
+        updatedQuestions.forEach((q) => syncQuestionToSpreadsheet(q));
+      }
+      renderApp();
+      showToast('Gambar naskah dikompres & disimpan permanen ke database.');
+    };
+    img.src = ev.target.result;
   };
   reader.readAsDataURL(file);
 };
 
 window.handleRemoveStimulusGroupImage = function (groupId) {
+  const updatedQuestions = [];
   state.questions = state.questions.map((q) => {
     const gId = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
     if (gId === groupId) {
       const nextAn = { ...(q.analysis || {}) };
       delete nextAn.stimulusGroupImage;
-      return { ...q, stimulusGroupImage: '', analysis: nextAn };
+      const updatedQ = {
+        ...q,
+        stimulusGroupImage: '',
+        analysis: nextAn,
+        analysisJson: JSON.stringify(nextAn),
+      };
+      updatedQuestions.push(updatedQ);
+      return updatedQ;
     }
     return q;
   });
   saveLocalBackupDb();
-  if (isSpreadsheetMode()) {
-    const affected = state.questions.filter(
-      (q) => (q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId)) === groupId
-    );
-    affected.forEach((q) => syncQuestionToSpreadsheet(q));
+  if (isSpreadsheetMode() && updatedQuestions.length > 0) {
+    updatedQuestions.forEach((q) => syncQuestionToSpreadsheet(q));
   }
   renderApp();
   showToast('Gambar naskah stimulus dihapus.');
