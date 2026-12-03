@@ -7347,9 +7347,7 @@ const targetQid = String(input?.dataset?.qid || input?.dataset?.questionId || ''
         const fallbackGroupId = groupId || ('grp_' + Date.now());
         state.questions = state.questions.map((q) => {
           const gid = q.stimulusGroupId || (q.analysis && q.analysis.stimulusGroupId) || '';
-          const isMatch = groupId
-            ? (gid === groupId)
-            : (targetQid && String(q.id) === targetQid);
+          const isMatch = (groupId && gid === groupId) || (targetQid && String(q.id) === targetQid);
           if (isMatch) {
             const finalGid = gid || fallbackGroupId;
             const updatedAnalysis = {
