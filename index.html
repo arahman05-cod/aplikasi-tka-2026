@@ -1958,10 +1958,16 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
       }
     }
 
+    // Pastikan akun guru aktif juga tersimpan di tabel teachers Supabase
+    if (activeUserObj && activeUserObj.id) {
+      await sbClient.from('teachers').upsert([activeUserObj], { onConflict: 'id' });
+    }
+
     // 2. Query terfilter sesuai peran agar 1.000 guru & 1.000 siswa tidak saling membebani
     let qQuery = sbClient.from('questions').select('*');
     let tpQuery = sbClient.from('tps').select('*');
     let sessQuery = sbClient.from('sessions').select('*');
+    let shouldApplyQuestionResult = true;
 
     if (isGuruSession && !isProktorSession) {
       qQuery = qQuery.eq('teacherId', activeUserObj.id);
@@ -1974,6 +1980,8 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
         tpQuery = tpQuery.limit(0);
         sessQuery = sessQuery.limit(0);
       } else {
+        // Jangan timpa data lokal jika belum ada sesi guru maupun token siswa saat awal reload
+        shouldApplyQuestionResult = false;
         qQuery = qQuery.limit(0);
         tpQuery = tpQuery.limit(0);
         sessQuery = sessQuery.limit(0);
@@ -1988,12 +1996,13 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
       isProktorSession ? sbClient.from('registrations').select('*') : Promise.resolve({ data: [] }),
     ]);
 
-    if (Array.isArray(tpRes.data)) state.tps = tpRes.data;
-    if (Array.isArray(bpRes.data)) state.blueprints = bpRes.data.map((b) => b.data || b);
-    if (Array.isArray(qRes.data)) state.questions = qRes.data.map(normalizeQuestionRecord);
-    if (Array.isArray(sessRes.data)) state.sessions = deduplicateSessionsList(sessRes.data);
-    if (Array.isArray(regRes.data)) state.teacherRegistrations = regRes.data.map((r) => r.data || r);
-
+    if (shouldApplyQuestionResult) {
+      if (Array.isArray(tpRes.data)) state.tps = tpRes.data;
+      if (Array.isArray(bpRes.data)) state.blueprints = bpRes.data.map((b) => b.data || b);
+      if (Array.isArray(qRes.data)) state.questions = qRes.data.map(normalizeQuestionRecord);
+      if (Array.isArray(sessRes.data)) state.sessions = deduplicateSessionsList(sessRes.data);
+      if (Array.isArray(regRes.data)) state.teacherRegistrations = regRes.data.map((r) => r.data || r);
+    }
     const ws = getWorkspaceTeacher();
     if (ws) {
       state.examDurationInput = Number(ws.durationMinutes || ws.examDurationMinutes) || 60;
