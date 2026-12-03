@@ -7181,6 +7181,8 @@ Berikan penilaian OBJEKTIF dan KRITIS:
                <label class="font-bold text-slate-700">Daftar Pernyataan &amp; Kunci (Benar / Salah)</label>
                <button type="button" onclick="state.qForm.statements.push('');state.qForm.correctBs.push(true);renderApp()" class="text-[#0095ff] font-bold hover:underline">+ Tambah Pernyataan</button>
              </div>
+             ${state.qForm.statements
+                  .map(
                     (st, idx) => `
                     <div class="flex items-center gap-2">
                       <input type="text" value="${escapeHtml(st)}" oninput="state.qForm.statements[${idx}]=this.value" placeholder="Pernyataan ke-${idx + 1}..." class="flex-1 px-3 py-2 rounded-lg border border-slate-300" />
