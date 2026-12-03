@@ -7350,20 +7350,27 @@ const targetQid = String(input?.dataset?.qid || input?.dataset?.questionId || ''
           const isMatch = (groupId && gid === groupId) || (targetQid && String(q.id) === targetQid);
           if (isMatch) {
             const finalGid = gid || fallbackGroupId;
+            const stimTitle = q.stimulusGroupTitle || (q.analysis && q.analysis.stimulusGroupTitle) || q.stimulusTitle || (q.analysis && q.analysis.stimulusTitle) || '';
+            const stimText = q.stimulusGroupText || (q.analysis && q.analysis.stimulusGroupText) || q.stimulusText || (q.analysis && q.analysis.stimulusText) || '';
             const updatedAnalysis = {
               ...(q.analysis || {}),
               stimulusGroupId: finalGid,
+              stimulusGroupTitle: stimTitle,
+              stimulusGroupText: stimText,
               stimulusGroupImage: compressedBase64
             };
             const updatedQ = {
               ...q,
               stimulusGroupId: finalGid,
+              stimulusGroupTitle: stimTitle,
+              stimulusGroupText: stimText,
               stimulusGroupImage: compressedBase64,
               analysis: updatedAnalysis,
               analysisJson: JSON.stringify(updatedAnalysis),
             };
             updatedQuestions.push(updatedQ);
             return updatedQ;
+          }
           }
           return q;
         });
