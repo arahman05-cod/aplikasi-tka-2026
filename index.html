@@ -7371,12 +7371,10 @@ const targetQid = String(input?.dataset?.qid || input?.dataset?.questionId || ''
             updatedQuestions.push(updatedQ);
             return updatedQ;
           }
-          }
           return q;
         });
-      saveLocalBackupDb();
-      renderApp();
-
+        saveLocalBackupDb();
+        renderApp();
       if (updatedQuestions.length > 0 && typeof postToSpreadsheet === 'function') {
         try {
           const items = updatedQuestions.map((q) => ({
