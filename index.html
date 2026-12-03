@@ -7291,24 +7291,25 @@ Berikan penilaian OBJEKTIF dan KRITIS:
              : wsQuestions
                 .map((q, idx) => {
                   let an = q.analysis || {};
-                  if ((!an || !an.stimulusText) && typeof q.analysisJson === 'string' && q.analysisJson) {
-                    try { an = { ...an, ...JSON.parse(q.analysisJson) }; } catch (e) {}
-                  }
-                  const score = Number(an.feasibilityScore) || 95;
-                  const badgeColor =
-                    score >= 85
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : score >= 70
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-rose-100 text-rose-800';
-                  const isFirst = idx === 0;
-                  const isLast = idx === wsQuestions.length - 1;
+                 if ((!an || (!an.stimulusText && !an.stimulusGroupText)) && typeof q.analysisJson === 'string' && q.analysisJson) {
+            try { an = { ...an, ...JSON.parse(q.analysisJson) }; } catch (e) {}
+          }
+          const score = Number(an.feasibilityScore) || 95;
+          const badgeColor =
+            score >= 85
+              ? 'bg-emerald-100 text-emerald-800'
+              : score >= 70
+              ? 'bg-amber-100 text-amber-800'
+              : 'bg-rose-100 text-rose-800';
+          const isFirst = idx === 0;
+          const isLast = idx === wsQuestions.length - 1;
 
-                  const stimGroupId = q.stimulusGroupId || an.stimulusGroupId || '';
-                  const stimTitle = q.stimulusTitle || an.stimulusTitle || '';
-                  const stimText = q.stimulusText || an.stimulusText || '';
-                  let groupHeaderHtml = '';
-                  if (stimText) {
+          const stimGroupId = q.stimulusGroupId || an.stimulusGroupId || '';
+          const stimTitle = q.stimulusGroupTitle || an.stimulusGroupTitle || q.stimulusTitle || an.stimulusTitle || '';
+          const stimText = q.stimulusGroupText || an.stimulusGroupText || q.stimulusText || an.stimulusText || '';
+          const hasStimImg = q.stimulusGroupImage || an.stimulusGroupImage || '';
+          let groupHeaderHtml = '';
+          if (stimText || hasStimImg) {
                     const prevQ = idx > 0 ? wsQuestions[idx - 1] : null;
                     let prevAn = prevQ ? (prevQ.analysis || {}) : {};
                     if (prevQ && !prevAn.stimulusGroupId && typeof prevQ.analysisJson === 'string') {
