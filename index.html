@@ -7316,6 +7316,7 @@ window.handleRemoveStimulusGroupImage = function (groupId) {
   renderApp();
   showToast('Gambar naskah stimulus dihapus.');
 };
+                    const stimGroupImage = q.stimulusGroupImage || (q.analysis && q.analysis.stimulusGroupImage) || '';
                     if (isGroupStart) {
                       let endIdx = idx;
                       if (stimGroupId) {
