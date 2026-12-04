@@ -912,17 +912,16 @@ function doPost(e) {
             return dataUrl;
           };
 
-          let compressed = compressWithParams(720, 0.75);
-          if (compressed.length > 42000) {
-            compressed = compressWithParams(520, 0.6);
-          }
-          if (compressed.length > 48000) {
-            showToast(
-              'Ukuran gambar terlalu kompleks untuk sel Spreadsheet. Gunakan URL gambar eksternal atau gambar yang lebih sederhana.',
-              'warning',
-              'Ukuran Gambar Besar'
-            );
-            return;
+         let targetW = 720;
+          let targetQ = 0.75;
+          let compressed = compressWithParams(targetW, targetQ);
+          while (compressed.length > 45000 && (targetW > 240 || targetQ > 0.35)) {
+            if (targetQ > 0.4) {
+              targetQ = Math.round((targetQ - 0.1) * 100) / 100;
+            } else {
+              targetW = Math.max(240, Math.round(targetW * 0.8));
+            }
+            compressed = compressWithParams(targetW, targetQ);
           }
           const uploadedUrl = await uploadImageToSupabaseStorage(compressed, 'stimulus');
         state.qForm.stimulusImage = uploadedUrl;
@@ -990,14 +989,17 @@ async function handleGroupStimulusImageUpload(inputEl, startQuestionId) {
         }
         return dataUrl;
       };
-      let compressed = compressWithParams(720, 0.75);
-      if (compressed.length > 42000) {
-        compressed = compressWithParams(520, 0.6);
-      }
-      if (compressed.length > 48000) {
-        showToast('Ukuran gambar terlalu kompleks untuk sel Spreadsheet. Gunakan gambar yang lebih sederhana.', 'warning', 'Ukuran Gambar Besar');
-        return;
-      }
+      let targetW = 720;
+          let targetQ = 0.75;
+          let compressed = compressWithParams(targetW, targetQ);
+          while (compressed.length > 45000 && (targetW > 240 || targetQ > 0.35)) {
+            if (targetQ > 0.4) {
+              targetQ = Math.round((targetQ - 0.1) * 100) / 100;
+            } else {
+              targetW = Math.max(240, Math.round(targetW * 0.8));
+            }
+            compressed = compressWithParams(targetW, targetQ);
+          }
       compressed = await uploadImageToSupabaseStorage(compressed, 'group');
       const targetQ = state.questions.find((x) => x.id === startQuestionId);
       if (!targetQ) return;
