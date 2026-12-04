@@ -1996,6 +1996,31 @@ const sanitizeRowForDb = (tableName, row) => {
               if (row.createdAt) cleanTp.createdAt = row.createdAt;
               return cleanTp;
             }
+           if (tableName === 'sessions') {
+      const ws = typeof getWorkspaceTeacher === 'function' ? getWorkspaceTeacher() : null;
+      const ansStr = typeof row.answersJson === 'string'
+        ? row.answersJson
+        : JSON.stringify(row.answers || {});
+      const tpStr = typeof row.tpBreakdownJson === 'string'
+        ? row.tpBreakdownJson
+        : JSON.stringify(row.tpBreakdown || []);
+      const nowIso = new Date().toISOString();
+      const cleanSess = {
+        id: row.id,
+        teacherId: row.teacherId || (ws && ws.id) || '',
+        teacherToken: row.teacherToken || (ws && ws.teacherToken) || '',
+        studentName: row.studentName || '',
+        studentClass: row.studentClass || '',
+        score: Number(row.score) || 0,
+        answersJson: ansStr,
+        tpBreakdownJson: tpStr,
+        violationCount: Number(row.violationCount) || 0,
+        submittedAt: row.submittedAt || nowIso,
+        finishedAt: row.finishedAt || row.submittedAt || nowIso,
+      };
+      if (row.createdAt) cleanSess.createdAt = row.createdAt;
+      return cleanSess;
+    }
             return row;
           };
 
