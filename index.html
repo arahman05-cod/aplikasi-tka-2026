@@ -1929,7 +1929,7 @@ async function postToSpreadsheet(payload, overrideUrl = '') {
 const sanitizeRowForDb = (tableName, row) => {
             if (!row || typeof row !== 'object') return row;
             if (tableName === 'questions') {
-              const opts = Array.isArray(row.options) ? row.options : (typeof row.optionsJson === 'string' && row.optionsJson ? JSON.parse(row.optionsJson) : []);
+              const opts = (Array.isArray(row.options) && row.options.length > 0) ? row.options : (typeof row.optionsJson === 'string' && row.optionsJson && row.optionsJson !== '[]' ? JSON.parse(row.optionsJson) : []);
               const ansObj = {
                 ...(row.analysis && typeof row.analysis === 'object' ? row.analysis : {}),
                 ...(row.stimulusGroupId ? { stimulusGroupId: row.stimulusGroupId } : {}),
@@ -1952,8 +1952,9 @@ const sanitizeRowForDb = (tableName, row) => {
                stimulusGroupId: row.stimulusGroupId || row.stimulusGroup || '',
                 stimulusTitle: row.stimulusTitle || row.stimulusGroupTitle || '',
                 stimulusText: row.stimulusText || row.stimulusGroupText || '',
-                stimulusImage: row.stimulusImage || '',
-                stimulusCaption: row.stimulusCaption || '',
+                stimulusGroupImage: row.stimulusGroupImage || '',
+stimulusImage: row.stimulusImage || row.stimulusGroupImage || '',
+stimulusCaption: row.stimulusCaption || '',
                 optionsJson: JSON.stringify(opts),
                 correctAnswerJson: row.correctAnswer !== undefined ? JSON.stringify(row.correctAnswer) : (row.correctAnswerJson || '0'),
                 analysisJson: JSON.stringify(ansObj),
