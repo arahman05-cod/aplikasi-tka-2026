@@ -7329,25 +7329,34 @@ Berikan penilaian OBJEKTIF dan KRITIS:
   reader.onload = function (ev) {
     const img = new Image();
     img.onload = async function () {
-      const canvas = document.createElement('canvas');
-      const maxWidth = 720;
-      const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const renderCompressed = (wLimit, qVal) => {
+            const c = document.createElement('canvas');
+            const sc = img.width > wLimit ? wLimit / img.width : 1;
+            c.width = Math.round(img.width * sc);
+            c.height = Math.round(img.height * sc);
+            const cx = c.getContext('2d');
+            cx.fillStyle = '#ffffff';
+            cx.fillRect(0, 0, c.width, c.height);
+            cx.drawImage(img, 0, 0, c.width, c.height);
+            let out = c.toDataURL('image/webp', qVal);
+            if (!out.startsWith('data:image/webp')) {
+              out = c.toDataURL('image/jpeg', qVal);
+            }
+            return out;
+          };
 
-      // Kompres ke WebP/JPEG ringan (< 42.000 karakter) agar muat di sel Google Spreadsheet
-      let compressedBase64 = canvas.toDataURL('image/webp', 0.72);
-      if (compressedBase64.length > 42000) {
-        compressedBase64 = canvas.toDataURL('image/jpeg', 0.55);
-      }
-      if (compressedBase64.length > 48000) {
-        alert('Gambar terlalu kompleks untuk disimpan ke Spreadsheet. Gunakan gambar yang lebih sederhana.');
-        input.value = '';
-        return;
-      }
-compressedBase64 = await uploadImageToSupabaseStorage(compressedBase64, 'group_card');
+          let curW = 720;
+          let curQ = 0.72;
+          let compressedBase64 = renderCompressed(curW, curQ);
+          while (compressedBase64.length > 45000 && (curW > 240 || curQ > 0.35)) {
+            if (curQ > 0.4) {
+              curQ = Math.round((curQ - 0.1) * 100) / 100;
+            } else {
+              curW = Math.max(240, Math.round(curW * 0.8));
+            }
+            compressedBase64 = renderCompressed(curW, curQ);
+          }
+      compressedBase64 = await uploadImageToSupabaseStorage(compressedBase64, 'group_card');
 const targetQid = String(input?.dataset?.qid || input?.dataset?.questionId || '');
         const updatedQuestions = [];
         const fallbackGroupId = groupId || ('grp_' + Date.now());
