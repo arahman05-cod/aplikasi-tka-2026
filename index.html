@@ -1545,7 +1545,7 @@ function getTodayDateKey() {
     stimulusGroupImage: String(raw.stimulusGroupImage || (analysis && analysis.stimulusGroupImage) || '').trim(),
     stimulusTitle: String(raw.stimulusTitle || (analysis && analysis.stimulusTitle) || '').trim(),
     stimulusText: String(raw.stimulusText || (analysis && analysis.stimulusText) || '').trim(),
-   stimulusImage: String(raw.stimulusImage || raw.stimulusGroupImage || (analysis && (analysis.stimulusImage || analysis.stimulusGroupImage)) || '').trim(),
+   stimulusImage: String(raw.stimulusImage || (analysis && analysis.stimulusImage) || '').trim(),
     stimulusCaption: String(raw.stimulusCaption || '').trim(),
     options,
     correctAnswer,
@@ -2079,10 +2079,17 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
           let shouldApplyQuestionResult = true;
 
           if (isGuruSession && !isProktorSession) {
-            qQuery = qQuery.eq('teacherId', activeUserObj.id);
-            tpQuery = tpQuery.eq('teacherId', activeUserObj.id);
-            sessQuery = sessQuery.eq('teacherId', activeUserObj.id);
-          } else if (!isProktorSession && !forceFull) {
+        const tTok = String(activeUserObj.token || '').trim();
+        if (tTok) {
+          qQuery = qQuery.or(`teacherId.eq.${activeUserObj.id},teacherToken.eq.${tTok}`);
+          tpQuery = tpQuery.or(`teacherId.eq.${activeUserObj.id},teacherToken.eq.${tTok}`);
+          sessQuery = sessQuery.or(`teacherId.eq.${activeUserObj.id},teacherToken.eq.${tTok}`);
+        } else {
+          qQuery = qQuery.eq('teacherId', activeUserObj.id);
+          tpQuery = tpQuery.eq('teacherId', activeUserObj.id);
+          sessQuery = sessQuery.eq('teacherId', activeUserObj.id);
+        }
+      } else if (!isProktorSession && !forceFull) {
             const activeToken = String(state.studentTokenInput || state.activeExamToken || '').trim();
             if (activeToken) {
               qQuery = qQuery.eq('teacherToken', activeToken);
