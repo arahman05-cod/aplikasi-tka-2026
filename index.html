@@ -6324,6 +6324,7 @@ Berikan penilaian OBJEKTIF dan KRITIS:
       const totalQ = ss.questions.length;
       const rawCurrentQ = ss.questions[ss.currentQIndex] || ss.questions[0];
    const currentQ = typeof normalizeQuestionRecord === 'function' ? normalizeQuestionRecord(rawCurrentQ) : rawCurrentQ;
+   if (!currentQ.stimulusGroupImage && currentQ.analysis && currentQ.analysis.stimulusGroupImage) currentQ.stimulusGroupImage = currentQ.analysis.stimulusGroupImage;
    if (!currentQ.stimulusImage && currentQ.stimulusGroupImage) currentQ.stimulusImage = currentQ.stimulusGroupImage;
       const answeredCount = ss.questions.filter(isQuestionAnswered).length;
       const isLast = ss.currentQIndex === totalQ - 1;
