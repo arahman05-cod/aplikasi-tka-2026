@@ -6319,7 +6319,9 @@ Berikan penilaian OBJEKTIF dan KRITIS:
       if (!ss.profile || !ss.teacher || ss.questions.length === 0) return renderLoginView();
 
       const totalQ = ss.questions.length;
-      const currentQ = ss.questions[ss.currentQIndex] || ss.questions[0];
+      const rawCurrentQ = es.questions[es.currentQIndex] || es.questions[0];
+   const currentQ = typeof normalizeQuestionRecord === 'function' ? normalizeQuestionRecord(rawCurrentQ) : rawCurrentQ;
+   if (!currentQ.stimulusImage && currentQ.stimulusGroupImage) currentQ.stimulusImage = currentQ.stimulusGroupImage;
       const answeredCount = ss.questions.filter(isQuestionAnswered).length;
       const isLast = ss.currentQIndex === totalQ - 1;
       const isDoubt = Boolean(ss.doubtFlags[currentQ.id]);
