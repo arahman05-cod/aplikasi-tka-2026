@@ -3012,9 +3012,10 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
       console.warn('Server login error, mencoba fallback lokal:', loginErr);
     }
 }
-if (!matched && typeof supabaseClient !== 'undefined' && supabaseClient) {
+const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient : (typeof getSupabaseClient === 'function' ? getSupabaseClient() : null);
+  if (!matched && activeSbClient) {
     try {
-      const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('verify_teacher_login', {
+      const { data: rpcRes, error: rpcErr } = await activeSbClient.rpc('verify_teacher_login', {
         p_identifier: userInput,
         p_password: passInput
       });
