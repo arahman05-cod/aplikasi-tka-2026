@@ -1590,11 +1590,15 @@ function normalizeQuestionRecord(raw) {
           tpBreakdown,
           answers,
         };
-        const key = `${String(s.nisn || '').trim().toLowerCase()}__${String(s.teacherId || '').trim().toLowerCase()}`;
-        const prev = map.get(key);
-        if (!prev || (normalized.status === 'selesai' && prev.status !== 'selesai')) {
-          map.set(key, normalized);
-        }
+        const nisnClean = String(s.nisn || '').trim().toLowerCase();
+      const key = nisnClean
+        ? `${nisnClean}__${String(s.teacherId || '').trim().toLowerCase()}`
+        : String(s.id || `${Math.random()}`);
+      const prev = map.get(key);
+      const isDone = (st) => st === 'selesai' || st === 'completed';
+      if (!prev || (isDone(normalized.status) && !isDone(prev.status))) {
+        map.set(key, normalized);
+      }
       });
       return Array.from(map.values());
     }
