@@ -4149,10 +4149,11 @@ ATURAN WAJIB PENYUSUNAN SOAL TKA BERBASIS NASKAH STIMULUS TERPADU (TESTLET):
 
         const qId = `questions_${Date.now()}_${i}_${Math.floor(Math.random() * 9000)}`;
           localAudit.generationSource = item.generationSource || 'GEMINI';
-          if (item.stimulusGroupId) localAudit.stimulusGroupId = item.stimulusGroupId;
-          if (item.stimulusTitle) localAudit.stimulusTitle = item.stimulusTitle;
-          if (item.stimulusText) localAudit.stimulusText = item.stimulusText;
-          const rawQuestionRecord = {
+          const resolvedStimulusGroupId = item.stimulusGroupId || item.stimulusGroup || '';
+        if (resolvedStimulusGroupId) localAudit.stimulusGroupId = resolvedStimulusGroupId;
+        if (item.stimulusTitle) localAudit.stimulusTitle = item.stimulusTitle;
+        if (item.stimulusText) localAudit.stimulusText = item.stimulusText;
+        const rawQuestionRecord = {
           id: qId,
           teacherId: teacher.id,
           teacherToken: teacher.token,
@@ -4160,6 +4161,9 @@ ATURAN WAJIB PENYUSUNAN SOAL TKA BERBASIS NASKAH STIMULUS TERPADU (TESTLET):
           tpCode: tpRecord.code,
           type: item.questionType,
           questionText: item.questionText,
+          stimulusGroupId: resolvedStimulusGroupId,
+          stimulusTitle: item.stimulusTitle || '',
+          stimulusText: item.stimulusText || '',
           optionsJson: JSON.stringify(item.options),
           correctAnswerJson: JSON.stringify(correctAnswer),
           weight: weightPerItem,
