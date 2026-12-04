@@ -1923,35 +1923,68 @@ async function postToSpreadsheet(payload, overrideUrl = '') {
   if (!sbClient || !payload) return null;
   try {
     const action = payload.action || '';
-    const sanitizeRowForDb = (tableName, row) => {
-            if (tableName !== 'questions' || !row) return row;
-            const opts = Array.isArray(row.options) ? row.options : (typeof row.optionsJson === 'string' && row.optionsJson ? JSON.parse(row.optionsJson) : []);
-            const ansObj = {
-              ...(row.analysis && typeof row.analysis === 'object' ? row.analysis : {}),
-              ...(row.stimulusGroupId ? { stimulusGroupId: row.stimulusGroupId } : {}),
-              ...(row.stimulusGroupTitle ? { stimulusGroupTitle: row.stimulusGroupTitle } : {}),
-              ...(row.stimulusGroupText ? { stimulusGroupText: row.stimulusGroupText } : {}),
-              ...(row.stimulusGroupImage ? { stimulusGroupImage: row.stimulusGroupImage } : {})
-            };
-            const clean = {
-              id: row.id,
-              teacherId: row.teacherId,
-              subject: row.subject,
-              tpId: row.tpId || '',
-              blueprintId: row.blueprintId || '',
-              type: row.type || 'PG',
-              questionText: row.questionText || '',
-              stimulusImage: row.stimulusImage || '',
-              stimulusCaption: row.stimulusCaption || '',
-              optionsJson: JSON.stringify(opts),
-              correctAnswerJson: row.correctAnswer !== undefined ? JSON.stringify(row.correctAnswer) : (row.correctAnswerJson || '0'),
-              analysisJson: JSON.stringify(ansObj),
-              weight: Number(row.weight) || 10,
-              order: Number(row.order) || 1,
-              updatedAt: new Date().toISOString()
-            };
-            if (row.createdAt) clean.createdAt = row.createdAt;
-            return clean;
+const sanitizeRowForDb = (tableName, row) => {
+            if (!row || typeof row !== 'object') return row;
+            if (tableName === 'questions') {
+              const opts = Array.isArray(row.options) ? row.options : (typeof row.optionsJson === 'string' && row.optionsJson ? JSON.parse(row.optionsJson) : []);
+              const ansObj = {
+                ...(row.analysis && typeof row.analysis === 'object' ? row.analysis : {}),
+                ...(row.stimulusGroupId ? { stimulusGroupId: row.stimulusGroupId } : {}),
+                ...(row.stimulusGroupTitle ? { stimulusGroupTitle: row.stimulusGroupTitle } : {}),
+                ...(row.stimulusGroupText ? { stimulusGroupText: row.stimulusGroupText } : {}),
+                ...(row.stimulusGroupImage ? { stimulusGroupImage: row.stimulusGroupImage } : {})
+              };
+              const clean = {
+                id: row.id,
+                teacherId: row.teacherId,
+                subject: row.subject,
+                tpId: row.tpId || '',
+                blueprintId: row.blueprintId || '',
+                type: row.type || 'PG',
+                questionText: row.questionText || '',
+                stimulusImage: row.stimulusImage || '',
+                stimulusCaption: row.stimulusCaption || '',
+                optionsJson: JSON.stringify(opts),
+                correctAnswerJson: row.correctAnswer !== undefined ? JSON.stringify(row.correctAnswer) : (row.correctAnswerJson || '0'),
+                analysisJson: JSON.stringify(ansObj),
+                weight: Number(row.weight) || 10,
+                order: Number(row.order) || 1,
+                updatedAt: new Date().toISOString()
+              };
+              if (row.createdAt) clean.createdAt = row.createdAt;
+              return clean;
+            }
+            if (tableName === 'blueprints') {
+              const inner = row.data && typeof row.data === 'object' ? row.data : row;
+              const ws = typeof getWorkspaceTeacher === 'function' ? getWorkspaceTeacher() : null;
+              const cleanBp = {
+                id: row.id,
+                teacherId: row.teacherId || inner.teacherId || (ws && ws.id) || '',
+                teacherToken: row.teacherToken || inner.teacherToken || (ws && ws.teacherToken) || '',
+                tpId: row.tpId || inner.tpId || '',
+                data: inner
+              };
+              if (row.createdAt) cleanBp.createdAt = row.createdAt;
+              return cleanBp;
+            }
+            if (tableName === 'tps') {
+              const inner = row.data && typeof row.data === 'object' ? row.data : row;
+              const ws = typeof getWorkspaceTeacher === 'function' ? getWorkspaceTeacher() : null;
+              const cleanTp = {
+                id: row.id,
+                teacherId: row.teacherId || inner.teacherId || (ws && ws.id) || '',
+                subject: row.subject || inner.subject || (ws && ws.subject) || '',
+                code: row.code || inner.code || '',
+                phase: row.phase || inner.phase || '',
+                description: row.description || inner.description || '',
+                deepLearningPhase: row.deepLearningPhase || inner.deepLearningPhase || '',
+                graduateDimension: row.graduateDimension || inner.graduateDimension || '',
+                kktp: Number(row.kktp ?? inner.kktp) || 75
+              };
+              if (row.createdAt) cleanTp.createdAt = row.createdAt;
+              return cleanTp;
+            }
+            return row;
           };
 
           if (action === 'batchUpsert' && Array.isArray(payload.items)) {
@@ -1969,7 +2002,17 @@ async function postToSpreadsheet(payload, overrideUrl = '') {
           }
           if (action === 'upsert' && payload.table && payload.data) {
             const cleanData = sanitizeRowForDb(payload.table, payload.data);
-            const { error } = await sbClient.from(payload.table).upsert([cleanData], { onConflict: 'id' });
+            let { error } = await sbClient.from(payload.table).upsert([cleanData], { onConflict: 'id' });
+            if (error && (payload.table === 'tps' || payload.table === 'blueprints')) {
+              const ws = typeof getWorkspaceTeacher === 'function' ? getWorkspaceTeacher() : null;
+              const fallbackPayload = {
+                id: payload.data.id,
+                teacherId: payload.data.teacherId || (ws && ws.id) || '',
+                data: payload.data
+              };
+              const retry = await sbClient.from(payload.table).upsert([fallbackPayload], { onConflict: 'id' });
+              error = retry.error;
+            }
             if (error) throw error;
             return { ok: true };
           }
