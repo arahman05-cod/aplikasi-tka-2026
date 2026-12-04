@@ -1934,11 +1934,15 @@ const sanitizeRowForDb = (tableName, row) => {
                 ...(row.stimulusGroupText ? { stimulusGroupText: row.stimulusGroupText } : {}),
                 ...(row.stimulusGroupImage ? { stimulusGroupImage: row.stimulusGroupImage } : {})
               };
+             const ws = typeof getWorkspaceTeacher === 'function' ? getWorkspaceTeacher() : null;
+              const resolvedToken = row.teacherToken || (ws && ws.teacherToken) || state.activeTeacherToken || '';
               const clean = {
                 id: row.id,
-                teacherId: row.teacherId,
-                subject: row.subject,
+                teacherId: row.teacherId || (ws && ws.id) || '',
+                teacherToken: resolvedToken,
+                subject: row.subject || (ws && ws.subject) || '',
                 tpId: row.tpId || '',
+                tpCode: row.tpCode || '',
                 blueprintId: row.blueprintId || '',
                 type: row.type || 'PG',
                 questionText: row.questionText || '',
@@ -1952,8 +1956,7 @@ const sanitizeRowForDb = (tableName, row) => {
                 updatedAt: new Date().toISOString()
               };
               if (row.createdAt) clean.createdAt = row.createdAt;
-              return clean;
-            }
+              return clean;            }
             if (tableName === 'blueprints') {
               const inner = row.data && typeof row.data === 'object' ? row.data : row;
               const ws = typeof getWorkspaceTeacher === 'function' ? getWorkspaceTeacher() : null;
