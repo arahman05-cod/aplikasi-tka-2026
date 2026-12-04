@@ -1946,6 +1946,8 @@ const sanitizeRowForDb = (tableName, row) => {
                 blueprintId: row.blueprintId || '',
                 type: row.type || 'PG',
                 questionText: row.questionText || '',
+                stimulusTitle: row.stimulusTitle || row.stimulusGroupTitle || '',
+                stimulusText: row.stimulusText || row.stimulusGroupText || '',
                 stimulusImage: row.stimulusImage || '',
                 stimulusCaption: row.stimulusCaption || '',
                 optionsJson: JSON.stringify(opts),
