@@ -2889,13 +2889,16 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
     } catch (loginErr) {
       console.warn('Server login error, mencoba fallback lokal:', loginErr);
     }
-  } else {
-    matched = state.teachers.find(
-      (t) =>
-        String(t.username || '').trim().toLowerCase() === userInput &&
-        String(t.password || '').trim() === passInput
-    );
-  }
+}
+
+      if (!matched) {
+        matched = state.teachers.find(
+          (t) =>
+            String(t.username || '').trim().toLowerCase() === userInput &&
+            String(t.password || '').trim() === passInput
+        );
+      }
+
       if (!matched) {
         const [uHash, pHash] = await Promise.all([sha256Hex(userInput), sha256Hex(passInput)]);
         if (uHash === PROKTOR_FALLBACK_USER_HASH && pHash === PROKTOR_FALLBACK_PASS_HASH) {
