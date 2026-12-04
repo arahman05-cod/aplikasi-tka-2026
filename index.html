@@ -2100,7 +2100,8 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
     }
 
     // 2. Query terfilter sesuai peran agar 1.000 guru & 1.000 siswa tidak saling membebani
-    let qQuery = sbClient.from('questions').select('*');
+    const questionSourceTable = (isGuruSession || isProktorSession) ? 'questions' : 'student_questions';
+      let qQuery = sbClient.from(questionSourceTable).select('*');
           let tpQuery = sbClient.from('tps').select('*');
           let sessQuery = sbClient.from('sessions').select('*');
           let shouldApplyQuestionResult = true;
