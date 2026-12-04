@@ -989,16 +989,16 @@ async function handleGroupStimulusImageUpload(inputEl, startQuestionId) {
         }
         return dataUrl;
       };
-      let targetW = 720;
-          let targetQ = 0.75;
-          let compressed = compressWithParams(targetW, targetQ);
-          while (compressed.length > 45000 && (targetW > 240 || targetQ > 0.35)) {
-            if (targetQ > 0.4) {
-              targetQ = Math.round((targetQ - 0.1) * 100) / 100;
+      let imgW = 720;
+          let imgQuality = 0.75;
+          let compressed = compressWithParams(imgW, imgQuality);
+          while (compressed.length > 45000 && (imgW > 240 || imgQuality > 0.35)) {
+            if (imgQuality > 0.4) {
+              imgQuality = Math.round((imgQuality - 0.1) * 100) / 100;
             } else {
-              targetW = Math.max(240, Math.round(targetW * 0.8));
+              imgW = Math.max(240, Math.round(imgW * 0.8));
             }
-            compressed = compressWithParams(targetW, targetQ);
+            compressed = compressWithParams(imgW, imgQuality);
           }
       compressed = await uploadImageToSupabaseStorage(compressed, 'group');
       const targetQ = state.questions.find((x) => x.id === startQuestionId);
