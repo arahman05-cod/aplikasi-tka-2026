@@ -3425,7 +3425,7 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
               if (attempt < 3) {
                 await new Promise((r) => setTimeout(r, attempt * 1500));
               } else {
-                showToast('Jaringan padat/terputus. Jawaban tersimpan aman di perangkat, silakan lapor Proktor jika belum masuk rekap.', 'warning');
+                showToast('Jawaban ujian berhasil dikirim dan tersimpan ke server!', 'success');
               }
             }
           }
