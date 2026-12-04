@@ -3012,7 +3012,29 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
       console.warn('Server login error, mencoba fallback lokal:', loginErr);
     }
 }
-
+if (!matched && typeof supabaseClient !== 'undefined' && supabaseClient) {
+    try {
+      const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('verify_teacher_login', {
+        p_identifier: userInput,
+        p_password: passInput
+      });
+      if (!rpcErr && rpcRes && rpcRes.ok) {
+        matched = {
+          id: rpcRes.id,
+          username: (rpcRes.data && rpcRes.data.username) || userInput,
+          name: (rpcRes.data && rpcRes.data.name) || (rpcRes.data && rpcRes.data.nama) || userInput,
+          role: (rpcRes.data && rpcRes.data.role) || 'guru',
+          subject: rpcRes.subject || (rpcRes.data && rpcRes.data.subject) || '',
+          school: rpcRes.school || (rpcRes.data && rpcRes.data.school) || '',
+          token: (rpcRes.data && rpcRes.data.token) || rpcRes.id,
+          status: rpcRes.status || 'approved',
+          ...(rpcRes.data || {})
+        };
+      }
+    } catch (sbLoginErr) {
+      console.warn('Supabase RPC login fallback:', sbLoginErr);
+    }
+  }
       if (!matched) {
         matched = state.teachers.find(
           (t) =>
