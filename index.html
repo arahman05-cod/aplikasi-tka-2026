@@ -2021,16 +2021,13 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
 
     // 2. Query terfilter sesuai peran agar 1.000 guru & 1.000 siswa tidak saling membebani
     let qQuery = sbClient.from('questions').select('*');
-   let sessQuery = sbClient.from('sessions').select('*');
+          let tpQuery = sbClient.from('tps').select('*');
+          let sessQuery = sbClient.from('sessions').select('*');
           let shouldApplyQuestionResult = true;
 
           if (isGuruSession && !isProktorSession) {
             qQuery = qQuery.eq('teacherId', activeUserObj.id);
-            if (activeUserObj.subject) {
-              tpQuery = tpQuery.or(`teacherId.eq.${activeUserObj.id},subject.eq.${activeUserObj.subject}`);
-            } else {
-              tpQuery = tpQuery.eq('teacherId', activeUserObj.id);
-            }
+            tpQuery = tpQuery.eq('teacherId', activeUserObj.id);
             sessQuery = sessQuery.eq('teacherId', activeUserObj.id);
           } else if (!isProktorSession && !forceFull) {
             const activeToken = String(state.studentTokenInput || state.activeExamToken || '').trim();
