@@ -6549,8 +6549,8 @@ Berikan penilaian OBJEKTIF dan KRITIS:
                 }
               }
            const groupSiblingWithImg = (currentQ.stimulusGroupId && Array.isArray(ss.questions))
-            ? ss.questions.find((item) => (item.stimulusGroupId === currentQ.stimulusGroupId || (item.analysis && item.analysis.stimulusGroupId === currentQ.stimulusGroupId)) && (item.
-            : null;
+  ? ss.questions.find((item) => (item.stimulusGroupId === currentQ.stimulusGroupId || (item.analysis && item.analysis.stimulusGroupId === currentQ.stimulusGroupId)) && (item.stimulusGroupImage || (item.analysis && item.analysis.stimulusGroupImage)))
+  : null;
           const sGroupImage = currentQ.stimulusGroupImage || (currentQ.analysis && currentQ.analysis.stimulusGroupImage) || (groupSiblingWithImg && (groupSiblingWithImg.stimulusGroupImage || (groupSiblingWithImg.analysis && groupSiblingWithImg.analysis.stimulusGroupImage))) || '';
           const rangeText = endIdx > startIdx ? `Digunakan untuk Soal No. ${startIdx + 1} s.d. ${endIdx + 1}` : `Naskah Stimulus Soal No. ${startIdx + 1}`;
           return `
