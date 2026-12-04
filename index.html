@@ -2021,41 +2021,45 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
 
     // 2. Query terfilter sesuai peran agar 1.000 guru & 1.000 siswa tidak saling membebani
     let qQuery = sbClient.from('questions').select('*');
-    let tpQuery = sbClient.from('tps').select('*');
-    let sessQuery = sbClient.from('sessions').select('*');
-    let shouldApplyQuestionResult = true;
+   let sessQuery = sbClient.from('sessions').select('*');
+          let shouldApplyQuestionResult = true;
 
-    if (isGuruSession && !isProktorSession) {
-      qQuery = qQuery.eq('teacherId', activeUserObj.id);
-      tpQuery = tpQuery.eq('teacherId', activeUserObj.id);
-      sessQuery = sessQuery.eq('teacherId', activeUserObj.id);
-    } else if (!isProktorSession && !forceFull) {
-      const activeToken = String(state.studentTokenInput || state.activeExamToken || '').trim();
-      if (activeToken) {
-        qQuery = qQuery.eq('teacherToken', activeToken);
-        tpQuery = tpQuery.limit(0);
-        sessQuery = sessQuery.limit(0);
-      } else {
-        // Jangan timpa data lokal jika belum ada sesi guru maupun token siswa saat awal reload
-        shouldApplyQuestionResult = false;
-        qQuery = qQuery.limit(0);
-        tpQuery = tpQuery.limit(0);
-        sessQuery = sessQuery.limit(0);
-      }
-    }
+          if (isGuruSession && !isProktorSession) {
+            qQuery = qQuery.eq('teacherId', activeUserObj.id);
+            if (activeUserObj.subject) {
+              tpQuery = tpQuery.or(`teacherId.eq.${activeUserObj.id},subject.eq.${activeUserObj.subject}`);
+            } else {
+              tpQuery = tpQuery.eq('teacherId', activeUserObj.id);
+            }
+            sessQuery = sessQuery.eq('teacherId', activeUserObj.id);
+          } else if (!isProktorSession && !forceFull) {
+            const activeToken = String(state.studentTokenInput || state.activeExamToken || '').trim();
+            if (activeToken) {
+              qQuery = qQuery.eq('teacherToken', activeToken);
+              tpQuery = tpQuery.limit(0);
+              sessQuery = sessQuery.limit(0);
+            } else {
+              // Jangan timpa data lokal jika belum ada sesi guru maupun token siswa saat awal reload
+              shouldApplyQuestionResult = false;
+              qQuery = qQuery.limit(0);
+              tpQuery = tpQuery.limit(0);
+              sessQuery = sessQuery.limit(0);
+            }
+          }
 
-    const [qRes, tpRes, sessRes, bpRes, regRes] = await Promise.all([
-      qQuery,
-      tpQuery,
-      sessQuery,
-      isGuruSession || isProktorSession ? sbClient.from('blueprints').select('*') : Promise.resolve({ data: [] }),
-      isProktorSession ? sbClient.from('registrations').select('*') : Promise.resolve({ data: [] }),
-    ]);
+          const [qRes, tpRes, sessRes, bpRes, regRes] = await Promise.all([
+            qQuery,
+            tpQuery,
+            sessQuery,
+            isGuruSession || isProktorSession ? sbClient.from('blueprints').select('*') : Promise.resolve({ data: [] }),
+            isProktorSession ? sbClient.from('registrations').select('*') : Promise.resolve({ data: [] }),
+          ]);
 
-    if (shouldApplyQuestionResult) {
-      if (Array.isArray(tpRes.data)) state.tps = tpRes.data;
-      if (Array.isArray(bpRes.data)) state.blueprints = bpRes.data.map((b) => b.data || b);
-      if (Array.isArray(qRes.data)) state.questions = qRes.data.map(normalizeQuestionRecord);
+          if (shouldApplyQuestionResult) {
+            if (Array.isArray(tpRes.data)) state.tps = tpRes.data.map((t) => (t && t.data && typeof t.data === 'object' ? { id: t.id, ...t.data } : t));
+            if (Array.isArray(bpRes.data)) state.blueprints = bpRes.data.map((b) => (b && b.data && typeof b.data === 'object' ? { id: b.id, ...b.data } : b));
+            if (Array.isArray(qRes.data)) state.questions = qRes.data.map(normalizeQuestionRecord);
+            if (Array.isArray(sessRes.data)) state.sessions = deduplicateSessionsList(sessRes.data);
       if (Array.isArray(sessRes.data)) state.sessions = deduplicateSessionsList(sessRes.data);
       if (Array.isArray(regRes.data)) state.teacherRegistrations = regRes.data.map((r) => r.data || r);
     }
