@@ -1953,7 +1953,7 @@ const sanitizeRowForDb = (tableName, row) => {
                 stimulusTitle: row.stimulusTitle || row.stimulusGroupTitle || '',
                 stimulusText: row.stimulusText || row.stimulusGroupText || '',
                 stimulusGroupImage: row.stimulusGroupImage || '',
-stimulusImage: row.stimulusImage || row.stimulusGroupImage || '',
+stimulusImage: row.stimulusImage || '',
 stimulusCaption: row.stimulusCaption || '',
                 optionsJson: JSON.stringify(opts),
                 correctAnswerJson: row.correctAnswer !== undefined ? JSON.stringify(row.correctAnswer) : (row.correctAnswerJson || '0'),
@@ -5372,10 +5372,15 @@ Berikan penilaian OBJEKTIF dan KRITIS:
             tpCode,
             type: state.qForm.type,
             questionText: state.qForm.text.trim(),
-            stimulusImage: String(state.qForm.stimulusImage || '').trim(),
-            stimulusCaption: String(state.qForm.stimulusCaption || '').trim(),
-            optionsJson: JSON.stringify(finalOptions),
-            correctAnswerJson: JSON.stringify(finalCorrect),
+        stimulusGroupId: existingQ?.stimulusGroupId || '',
+        stimulusTitle: existingQ?.stimulusTitle || '',
+        stimulusText: existingQ?.stimulusText || '',
+        stimulusGroupImage: existingQ?.stimulusGroupImage || '',
+        stimulusImage: String(state.qForm.stimulusImage || '').trim(),
+        stimulusCaption: String(state.qForm.stimulusCaption || '').trim(),
+        options: finalOptions,
+        optionsJson: JSON.stringify(finalOptions),
+        correctAnswerJson: JSON.stringify(finalCorrect),
             weight: Number(state.qForm.weight) || 20,
             order: existingQ?.order || getNextQuestionOrder(ws),
             analysisJson: JSON.stringify(analysisResult),
@@ -6326,7 +6331,6 @@ Berikan penilaian OBJEKTIF dan KRITIS:
       const rawCurrentQ = ss.questions[ss.currentQIndex] || ss.questions[0];
    const currentQ = typeof normalizeQuestionRecord === 'function' ? normalizeQuestionRecord(rawCurrentQ) : rawCurrentQ;
    if (!currentQ.stimulusGroupImage && currentQ.analysis && currentQ.analysis.stimulusGroupImage) currentQ.stimulusGroupImage = currentQ.analysis.stimulusGroupImage;
-   if (!currentQ.stimulusImage && currentQ.stimulusGroupImage) currentQ.stimulusImage = currentQ.stimulusGroupImage;
       const answeredCount = ss.questions.filter(isQuestionAnswered).length;
       const isLast = ss.currentQIndex === totalQ - 1;
       const isDoubt = Boolean(ss.doubtFlags[currentQ.id]);
@@ -6568,7 +6572,7 @@ Berikan penilaian OBJEKTIF dan KRITIS:
           `;
             })()}
             ${
-              currentQ.stimulusImage
+              currentQ.stimulusImage && currentQ.stimulusImage !== (currentQ.stimulusGroupImage || (currentQ.analysis && currentQ.analysis.stimulusGroupImage))
                 ? `
                   <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                     <div class="flex justify-center">
