@@ -7474,33 +7474,49 @@ const targetQid = String(input?.dataset?.qid || input?.dataset?.questionId || ''
               stimulusGroupText: stimText,
               stimulusGroupImage: compressedBase64
             };
-            const updatedQ = {
-              ...q,
-              stimulusGroupId: finalGid,
-              stimulusGroupTitle: stimTitle,
-              stimulusGroupText: stimText,
-              stimulusGroupImage: compressedBase64,
-              analysis: updatedAnalysis,
-              analysisJson: JSON.stringify(updatedAnalysis),
-            };
-            updatedQuestions.push(updatedQ);
-            return updatedQ;
-          }
-          return q;
-        });
-        saveLocalBackupDb();
-        renderApp();
-      if (updatedQuestions.length > 0 && typeof postToSpreadsheet === 'function') {
-        try {
-          const items = updatedQuestions.map((q) => ({
-            table: 'questions',
-            data: {
-              ...q,
-              optionsJson: q.optionsJson || JSON.stringify(q.options || []),
-              correctAnswerJson: q.correctAnswerJson || JSON.stringify(q.correctAnswer ?? 0),
-              analysisJson: JSON.stringify(q.analysis || {}),
-            },
-          }));
+            const safeOpts = (Array.isArray(q.options) && q.options.length > 0)
+          ? q.options
+          : (typeof q.optionsJson === 'string' && q.optionsJson.trim() && q.optionsJson.trim() !== '[]'
+              ? JSON.parse(q.optionsJson)
+              : []);
+        const safeAns = (q.correctAnswer !== undefined && q.correctAnswer !== null && q.correctAnswer !== '')
+          ? q.correctAnswer
+          : (typeof q.correctAnswerJson === 'string' && q.correctAnswerJson.trim()
+              ? JSON.parse(q.correctAnswerJson)
+              : 0);
+        const updatedQ = {
+          ...q,
+          stimulusGroupId: finalGid,
+          stimulusGroupTitle: stimTitle,
+          stimulusGroupText: stimText,
+          stimulusGroupImage: compressedBase64,
+          stimulusImage: (q.stimulusImage && q.stimulusImage !== q.stimulusGroupImage) ? q.stimulusImage : '',
+          options: safeOpts,
+          optionsJson: JSON.stringify(safeOpts),
+          correctAnswer: safeAns,
+          correctAnswerJson: JSON.stringify(safeAns),
+          analysis: updatedAnalysis,
+          analysisJson: JSON.stringify(updatedAnalysis),
+        };
+        updatedQuestions.push(updatedQ);
+        return updatedQ;
+      }
+      return q;
+    });
+    saveLocalBackupDb();
+    renderApp();
+    if (updatedQuestions.length > 0 && typeof postToSpreadsheet === 'function') {
+      try {
+        const items = updatedQuestions.map((q) => ({
+          table: 'questions',
+          data: {
+            ...q,
+            stimulusImage: (q.stimulusImage && q.stimulusImage !== q.stimulusGroupImage) ? q.stimulusImage : '',
+            optionsJson: q.optionsJson || JSON.stringify(q.options || []),
+            correctAnswerJson: q.correctAnswerJson || JSON.stringify(q.correctAnswer ?? 0),
+            analysisJson: JSON.stringify(q.analysis || {}),
+          },
+        }));
           await postToSpreadsheet({ action: 'batchUpsert', items });
           showToast('Gambar naskah berhasil disimpan permanen ke Spreadsheet!');
         } catch (err) {
