@@ -1505,14 +1505,17 @@ function getTodayDateKey() {
       let analysis = null;
 
       try {
-        options = Array.isArray(raw.options)
-          ? raw.options
-          : raw.optionsJson
-          ? JSON.parse(raw.optionsJson)
-          : [];
-      } catch {
-        options = [];
-      }
+   let parsedOpts = raw.options !== undefined && raw.options !== null && raw.options !== ''
+     ? raw.options
+     : raw.optionsJson;
+   if (typeof parsedOpts === 'string') {
+     parsedOpts = JSON.parse(parsedOpts);
+     if (typeof parsedOpts === 'string') parsedOpts = JSON.parse(parsedOpts);
+   }
+   options = Array.isArray(parsedOpts) ? parsedOpts : [];
+ } catch {
+   options = [];
+ }
 
       try {
         correctAnswer =
@@ -1542,7 +1545,7 @@ function getTodayDateKey() {
     stimulusGroupImage: String(raw.stimulusGroupImage || (analysis && analysis.stimulusGroupImage) || '').trim(),
     stimulusTitle: String(raw.stimulusTitle || (analysis && analysis.stimulusTitle) || '').trim(),
     stimulusText: String(raw.stimulusText || (analysis && analysis.stimulusText) || '').trim(),
-    stimulusImage: String(raw.stimulusImage || '').trim(),
+   stimulusImage: String(raw.stimulusImage || raw.stimulusGroupImage || (analysis && (analysis.stimulusImage || analysis.stimulusGroupImage)) || '').trim(),
     stimulusCaption: String(raw.stimulusCaption || '').trim(),
     options,
     correctAnswer,
