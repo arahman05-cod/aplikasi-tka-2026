@@ -1538,7 +1538,7 @@ function getTodayDateKey() {
 
       return {
     ...raw,
-    stimulusGroupId: String(raw.stimulusGroupId || (analysis && analysis.stimulusGroupId) || '').trim(),
+    stimulusGroupId: String(raw.stimulusGroupId || raw.stimulusGroup || (analysis && (analysis.stimulusGroupId || analysis.stimulusGroup)) || '').trim(),
     stimulusGroupImage: String(raw.stimulusGroupImage || (analysis && analysis.stimulusGroupImage) || '').trim(),
     stimulusTitle: String(raw.stimulusTitle || (analysis && analysis.stimulusTitle) || '').trim(),
     stimulusText: String(raw.stimulusText || (analysis && analysis.stimulusText) || '').trim(),
@@ -1946,7 +1946,7 @@ const sanitizeRowForDb = (tableName, row) => {
                 blueprintId: row.blueprintId || '',
                 type: row.type || 'PG',
                 questionText: row.questionText || '',
-                stimulusGroupId: row.stimulusGroupId || '',
+               stimulusGroupId: row.stimulusGroupId || row.stimulusGroup || '',
                 stimulusTitle: row.stimulusTitle || row.stimulusGroupTitle || '',
                 stimulusText: row.stimulusText || row.stimulusGroupText || '',
                 stimulusImage: row.stimulusImage || '',
