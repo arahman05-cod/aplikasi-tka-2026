@@ -2233,9 +2233,19 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
       }
 
       saveLocalBackupDb();
-      await postToSpreadsheet({ action: 'delete', table, id });
       renderApp();
-      showToast('Data berhasil dihapus.');
+
+      try {
+        if (typeof sbClient !== 'undefined' && sbClient) {
+          const sbTable = table === 'registrations' ? 'teacher_registrations' : table;
+          await sbClient.from(sbTable).delete().eq('id', id);
+        }
+      } catch (err) {
+        console.warn('Gagal hapus dari Supabase:', err);
+      }
+
+      await postToSpreadsheet({ action: 'delete', table, id });
+      showToast('Data berhasil dihapus permanen.');
     }
 
     // =========================================================================
