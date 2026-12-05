@@ -3471,12 +3471,14 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
         }
 
         if (serverResult) {
-          finalScore = Number(serverResult.score) || 0;
-          overallPassed = Boolean(serverResult.passed);
-          if (Array.isArray(serverResult.tpBreakdown)) {
-            tpBreakdown = serverResult.tpBreakdown;
-          }
-        }
+  const srvScore = Number(serverResult.score);
+  const srvBreakdown = Array.isArray(serverResult.tpBreakdown) ? serverResult.tpBreakdown : [];
+  if (srvBreakdown.length > 0 || srvScore > 0) {
+    finalScore = srvScore || 0;
+    overallPassed = Boolean(serverResult.passed);
+    tpBreakdown = srvBreakdown;
+  }
+}
 
         // 3. Sinkronkan state lokal agar hasil ujian langsung muncul di layar siswa
         const finalRecord = {
