@@ -2246,7 +2246,10 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
         console.warn('Gagal hapus dari Supabase:', err);
       }
       await postToSpreadsheet({ action: 'delete', table, id });
-      showToast('Data berhasil dihapus permanen.');
+    if (typeof postSpreadsheet === 'function') {
+      await postSpreadsheet({ action: 'delete', table, id });
+    }
+    showToast('Data berhasil dihapus permanen.');
     }
 
     // =========================================================================
