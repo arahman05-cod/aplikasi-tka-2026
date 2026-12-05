@@ -3498,15 +3498,22 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
           tpBreakdownJson: JSON.stringify(tpBreakdown),
           answersJson: JSON.stringify(ss.answers),
         };
-      const idxSession = state.sessions.findIndex((s) => s.id === targetSessionId);
+ const idxSession = state.sessions.findIndex((s) => s.id === targetSessionId);
       if (idxSession >= 0) state.sessions[idxSession] = finalRecord;
       else state.sessions.push(finalRecord);
+      if (typeof saveLocalBackupDb === 'function') saveLocalBackupDb();
+      if (typeof sbClient !== 'undefined' && sbClient) {
+        await sbClient.from('sessions').upsert(finalRecord, { onConflict: 'id' });
+      }
       if (typeof postSpreadsheet === 'function') {
         await postSpreadsheet({
           action: 'batchUpsert',
           items: [{ table: 'sessions', data: finalRecord }],
         });
       }
+
+
+    
 
         ss.isViolationAutoFinished = Boolean(isViolationAutoFinish);
         ss.resultSummary = {
