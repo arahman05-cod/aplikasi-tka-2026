@@ -1231,17 +1231,19 @@ function getTodayDateKey() {
     }
 
     function getTeacherDailyQuotaInfo(teacher) {
-      const limit = Math.max(0, Number(teacher?.dailyQuestionLimit ?? 20) || 0);
-      const today = getTodayDateKey();
-      const usedToday = state.questions.filter((q) => {
-        if (!isOwnedByTeacher(q, teacher)) return false;
-        const created = String(q.createdAt || '').slice(0, 10);
-        return created === today;
-      }).length;
-      const remaining = limit === 0 ? Infinity : Math.max(0, limit - usedToday);
-      return { limit, usedToday, remaining, isUnlimited: limit === 0 };
-    }
-
+  const rawLimit = teacher?.dailyQuestionLimit;
+  const limit = rawLimit === undefined || rawLimit === null || rawLimit === ''
+    ? 20
+    : Math.max(0, Number(rawLimit) || 0);
+  const today = getTodayDateKey();
+  const usedToday = state.questions.filter((q) => {
+    if (!isOwnedByTeacher(q, teacher)) return false;
+    const created = String(q.createdAt || '').slice(0, 10);
+    return created === today;
+  }).length;
+  const remaining = Math.max(0, limit - usedToday);
+  return { limit, usedToday, remaining, isUnlimited: false };
+}
     async function updateTeacherDailyLimit(teacherId, newLimitRaw) {
       const idx = state.teachers.findIndex((t) => t.id === teacherId);
       if (idx < 0) return;
@@ -4051,18 +4053,18 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
 
     async function generateAndSaveTkaBundleForTp(teacher, tpRecord, count = 5) {
       const quotaInfo = getTeacherDailyQuotaInfo(teacher);
-      const requestedCount = Math.max(1, Math.min(30, Number(count) || 5));
-      const useBackupGenerator =
-        !quotaInfo.isUnlimited &&
-        (quotaInfo.remaining <= 0 || requestedCount > quotaInfo.remaining);
+  const requestedCount = Math.max(1, Math.min(30, Number(count) || 5));
 
-      if (useBackupGenerator) {
-        showToast(
-          `Permintaan ${requestedCount} soal melebihi sisa kuota API harian Anda (${quotaInfo.remaining}/${quotaInfo.limit} soal). Sistem otomatis beralih ke generator cadangan lokal tanpa menggunakan kuota API Key.`,
-          'info',
-          'Mode Generator Cadangan Aktif'
-        );
-      }
+  if (quotaInfo.remaining <= 0 || requestedCount > quotaInfo.remaining) {
+    showToast(
+      quotaInfo.limit === 0
+        ? 'Kuota pembuatan soal harian Anda diatur 0 oleh Proktor Utama. Hubungi Proktor untuk membuka kuota.'
+        : `Permintaan ${requestedCount} soal melebihi sisa kuota harian Anda (${quotaInfo.remaining}/${quotaInfo.limit} soal).`,
+      'error',
+      'Batas Kuota Harian Tercapai'
+    );
+    return;
+  }
       const targetCount = Math.max(1, Math.min(30, Number(count) || 5));
       const selectedDeepPhase = tpRecord.deepLearningPhase || DEEP_LEARNING_EXPERIENCES[1];
       const selectedGradDim = tpRecord.graduateDimension || GRADUATE_PROFILE_DIMENSIONS[0];
@@ -4169,7 +4171,7 @@ ATURAN WAJIB PENYUSUNAN SOAL TKA BERBASIS NASKAH STIMULUS TERPADU (TESTLET):
 - KKTP Minimal: ${tpRecord.kktp}${antiRepeatInstruction}`;
 
         try {
-          if (useBackupGenerator) throw new Error('DAILY_QUOTA_BACKUP_MODE');
+          if (false) throw new Error('DAILY_QUOTA_BACKUP_MODE');
           const aiResult = await callGeminiTkaJson(systemPrompt, userPrompt, responseSchema);
           if (aiResult && Array.isArray(aiResult.items) && aiResult.items.length > 0) {
             const batchNormalized = aiResult.items.slice(0, currentBatchSize).map((raw, rIdx) => {
