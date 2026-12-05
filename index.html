@@ -2245,9 +2245,18 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
       } catch (err) {
         console.warn('Gagal hapus dari Supabase:', err);
       }
-      await postToSpreadsheet({ action: 'delete', table, id });
-    if (typeof postSpreadsheet === 'function') {
-      await postSpreadsheet({ action: 'delete', table, id });
+    await postToSpreadsheet({ action: 'delete', table, id });
+    try {
+      const gasUrl = (typeof state !== 'undefined' && state.spreadsheetUrl) || DEFAULT_SPREADSHEET_API_URL;
+      if (gasUrl) {
+        await fetch(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete', table, id })
+        });
+      }
+    } catch (gasErr) {
+      console.warn('Gagal hapus dari Google Sheets:', gasErr);
     }
     showToast('Data berhasil dihapus permanen.');
     }
