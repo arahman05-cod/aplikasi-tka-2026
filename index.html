@@ -2928,10 +2928,32 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
           return;
         }
 
-        const teacherQuestions = state.questions
+        let teacherQuestions = state.questions
+    .filter((q) => isOwnedByTeacher(q, teacher))
+    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+
+  if (teacherQuestions.length === 0 && typeof sbClient !== 'undefined' && sbClient) {
+    try {
+      const cleanTok = String(teacher.token || token || '').trim().toUpperCase();
+      const { data: sqRows } = await sbClient
+        .from('student_questions')
+        .select('*')
+        .eq('teacherToken', cleanTok);
+      if (Array.isArray(sqRows) && sqRows.length > 0) {
+        const existingIds = new Set(state.questions.map((x) => x.id));
+        sqRows.forEach((row) => {
+          if (!existingIds.has(row.id)) {
+            state.questions.push(typeof normalizeQuestionRow === 'function' ? normalizeQuestionRow(row) : row);
+          }
+        });
+        teacherQuestions = state.questions
           .filter((q) => isOwnedByTeacher(q, teacher))
           .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
-
+      }
+    } catch (fetchSqErr) {
+      console.warn('Gagal memuat soal siswa dari Supabase:', fetchSqErr);
+    }
+  }
         if (teacherQuestions.length === 0) {
           state.loginForm.studentError = `Belum ada butir soal yang siap diujikan untuk mata pelajaran ${teacher.subject}.`;
           return;
