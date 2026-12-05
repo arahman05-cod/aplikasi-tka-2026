@@ -3498,10 +3498,9 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
           tpBreakdownJson: JSON.stringify(tpBreakdown),
           answersJson: JSON.stringify(ss.answers),
         };
-        const idxSession = state.sessions.findIndex((s) => s.id === targetSessionId);
+      const idxSession = state.sessions.findIndex((s) => s.id === targetSessionId);
       if (idxSession >= 0) state.sessions[idxSession] = finalRecord;
       else state.sessions.push(finalRecord);
-      saveLocalBackup();
       await saveRecordToCloud('sessions', targetSessionId, finalRecord);
 
         ss.isViolationAutoFinished = Boolean(isViolationAutoFinish);
