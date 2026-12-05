@@ -3499,11 +3499,10 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
           answersJson: JSON.stringify(ss.answers),
         };
         const idxSession = state.sessions.findIndex((s) => s.id === targetSessionId);
-        if (idxSession >= 0) state.sessions[idxSession] = finalRecord;
-        else state.sessions.push(finalRecord);
-        saveLocalBackupDb();
-
-        clearStudentExamDraft();
+      if (idxSession >= 0) state.sessions[idxSession] = finalRecord;
+      else state.sessions.push(finalRecord);
+      saveLocalBackup();
+      await saveRecordToCloud('sessions', targetSessionId, finalRecord);
 
         ss.isViolationAutoFinished = Boolean(isViolationAutoFinish);
         ss.resultSummary = {
