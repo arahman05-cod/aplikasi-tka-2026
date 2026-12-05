@@ -3503,7 +3503,34 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
       else state.sessions.push(finalRecord);
       if (typeof saveLocalBackupDb === 'function') saveLocalBackupDb();
       if (typeof sbClient !== 'undefined' && sbClient) {
-        await sbClient.from('sessions').upsert(finalRecord, { onConflict: 'id' });
+        const { data: existingRows } = await sbClient
+          .from('sessions')
+          .select('*')
+          .eq('id', targetSessionId)
+          .limit(1);
+        if (existingRows && existingRows.length > 0) {
+          const allowedKeys = Object.keys(existingRows[0]);
+          const cleanPayload = {};
+          allowedKeys.forEach((k) => {
+            if (k in finalRecord) cleanPayload[k] = finalRecord[k];
+          });
+          if ('data' in existingRows[0] && typeof existingRows[0].data === 'object') {
+            cleanPayload.data = { ...(existingRows[0].data || {}), ...finalRecord };
+          }
+          await sbClient.from('sessions').update(cleanPayload).eq('id', targetSessionId);
+        } else {
+          await sbClient.from('sessions').insert({
+            id: targetSessionId,
+            teacherId: finalRecord.teacherId,
+            studentName: finalRecord.studentName,
+            nisn: finalRecord.nisn,
+            studentClass: finalRecord.studentClass,
+            status: 'selesai',
+            score: finalRecord.score,
+            passed: finalRecord.passed,
+            finishedAt: finalRecord.finishedAt,
+          });
+        }
       }
       if (typeof postSpreadsheet === 'function') {
         await postSpreadsheet({
