@@ -3501,7 +3501,12 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
       const idxSession = state.sessions.findIndex((s) => s.id === targetSessionId);
       if (idxSession >= 0) state.sessions[idxSession] = finalRecord;
       else state.sessions.push(finalRecord);
-      await saveRecordToCloud('sessions', targetSessionId, finalRecord);
+      if (typeof postSpreadsheet === 'function') {
+        await postSpreadsheet({
+          action: 'batchUpsert',
+          items: [{ table: 'sessions', data: finalRecord }],
+        });
+      }
 
         ss.isViolationAutoFinished = Boolean(isViolationAutoFinish);
         ss.resultSummary = {
