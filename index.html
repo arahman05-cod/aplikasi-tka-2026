@@ -5957,7 +5957,7 @@ Berikan penilaian OBJEKTIF dan KRITIS:
       showToast('File Code_Aplikasi_Penunjang_TKA_2026.gs berhasil diunduh!');
     }
 
-    function handleProktorLogout() {
+function handleProktorLogout() {
       openConfirmModal({
         title: 'Keluar dari Panel Proktor / Guru?',
         message: 'Anda akan mengakhiri sesi manajemen TKA dan kembali ke halaman login utama.',
@@ -5968,6 +5968,8 @@ Berikan penilaian OBJEKTIF dan KRITIS:
           state.activeTeacherId = null;
           state.mobileMenuOpen = false;
           state.currentView = 'login';
+          resetTpForm();
+          if (typeof saveLocalBackupDb === 'function') saveLocalBackupDb();
           renderApp();
           showToast('Anda telah keluar dari panel Proktor/Guru.');
         },
