@@ -2205,7 +2205,12 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
           ? Math.min(wsQCount, Number(ws.targetQuestionCount) || wsQCount)
           : Number(ws.targetQuestionCount) || 5;
     }
-
+if (isGuruSession && activeUserObj) {
+       const myLocalQs = (state.questions || []).filter((q) => isOwnedByTeacher(q, activeUserObj));
+       for (const qItem of myLocalQs) {
+         await saveRecordUnified('questions', qItem.id, { ...qItem, teacherId: activeUserObj.id, teacherToken: activeUserObj.token });
+       }
+     }
     state.spreadsheetStatus = {
       connected: true,
       lastSync: new Date().toISOString(),
