@@ -2259,10 +2259,52 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
       saveLocalBackupDb();
       await postToSpreadsheet({ action: 'upsert', table, data: record });
       try {
-    if (typeof sbClient !== 'undefined' && sbClient && (table === 'registrations' || table === 'teachers')) {
-  const sbTargetTable = table === 'registrations' ? 'teacher_registrations' : 'teachers';
-  await sbClient.from(sbTargetTable).upsert({ id: recordId, data: record }, { onConflict: 'id' });
-}
+if (typeof sbClient !== 'undefined' && sbClient && (table === 'registrations' || table === 'teachers')) {
+          const sbTargetTable = table === 'registrations' ? 'teacher_registrations' : 'teachers';
+          await sbClient.from(sbTargetTable).upsert({ id: recordId, data: record }, { onConflict: 'id' });
+        } else if (typeof sbClient !== 'undefined' && sbClient && table === 'questions') {
+          const tObj = (state.teachers || []).find((t) => t.id === record.teacherId) || {};
+          const cleanToken = String(record.teacherToken || tObj.token || '').trim().toUpperCase();
+          const qPayload = {
+            id: recordId,
+            teacherId: record.teacherId || null,
+            teacherToken: cleanToken,
+            tpId: record.tpId || null,
+            tpCode: record.tpCode || '',
+            type: record.type || 'PG',
+            questionText: record.questionText || record.stem || record.soal || '',
+            optionsJson: record.options || [],
+            correctAnswerJson: record.correctAnswer ?? '',
+            options: record.options || [],
+            correctAnswer: record.correctAnswer ?? '',
+            weight: Number(record.weight ?? 1),
+            order: Number(record.order ?? 1),
+            stimulusGroupId: record.stimulusGroupId || null,
+            stimulusTitle: record.stimulusTitle || '',
+            stimulusText: record.stimulusText || '',
+            stimulusGroupImage: record.stimulusGroupImage || '',
+            stimulusImage: record.stimulusImage || '',
+            stimulusCaption: record.stimulusCaption || '',
+            stimulusGroupTitle: record.stimulusGroupTitle || '',
+            stimulusGroupText: record.stimulusGroupText || '',
+            analysisJson: record.analysis || {},
+            analysis: record.analysis || {},
+            tpTitle: record.tpTitle || '',
+            cognitiveLevel: record.cognitiveLevel || '',
+            difficulty: record.difficulty || '',
+            explanation: record.explanation || '',
+            source: record.source || '',
+            qualityScore: record.qualityScore ?? null,
+            qualityNotes: record.qualityNotes || {},
+            isValid: record.isValid !== false,
+            optionBalance: record.optionBalance || null,
+            rubric: record.rubric || '',
+            subject: record.subject || tObj.subject || '',
+            blueprintId: record.blueprintId || null,
+            updatedAt: new Date().toISOString()
+          };
+          await sbClient.from('questions').upsert(qPayload, { onConflict: 'id' });
+        }
   } catch (sbRegErr) {
     console.warn('Gagal simpan pendaftaran guru ke Supabase:', sbRegErr);
   }
