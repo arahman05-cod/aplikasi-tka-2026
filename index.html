@@ -2143,7 +2143,7 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
             tpQuery,
             sessQuery,
             isGuruSession || isProktorSession ? sbClient.from('blueprints').select('*') : Promise.resolve({ data: [] }),
-            isProktorSession ? sbClient.from('registrations').select('*') : Promise.resolve({ data: [] }),
+            isProktorSession ? sbClient.from('teacher_registrations').select('*') : Promise.resolve({ data: [] }),
           ]);
 
           if (shouldApplyQuestionResult) {
@@ -2258,6 +2258,13 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
 
       saveLocalBackupDb();
       await postToSpreadsheet({ action: 'upsert', table, data: record });
+      try {
+    if (typeof sbClient !== 'undefined' && sbClient && table === 'registrations') {
+      await sbClient.from('teacher_registrations').upsert({ id: recordId, data: record }, { onConflict: 'id' });
+    }
+  } catch (sbRegErr) {
+    console.warn('Gagal simpan pendaftaran guru ke Supabase:', sbRegErr);
+  }
       return recordId;
     }
 
