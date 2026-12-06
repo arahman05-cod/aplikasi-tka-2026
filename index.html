@@ -2153,7 +2153,7 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
   const normalizedQuestions = qRes.data.map(normalizeQuestionRecord);
   if (!isGuruSession && !isProktorSession && normalizedQuestions.length > 1) {
     const studentSeedRaw = String(
-      state.studentNisn || state.studentName || state.studentTokenInput || state.activeExamToken || 'SISWA'
+      (state.loginForm && (state.loginForm.studentNisn || state.loginForm.studentName)) || (state.activeSession && (state.activeSession.nisn || state.activeSession.name)) || 'SISWA'
     ).trim().toUpperCase();
     let seedHash = 2166136261;
     for (let i = 0; i < studentSeedRaw.length; i++) {
