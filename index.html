@@ -2129,7 +2129,6 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
     if (activeUserObj && activeUserObj.id && activeUserObj.token) {
   await sbClient.from('teachers').upsert([sanitizeRowForDb('teachers', activeUserObj)], { onConflict: 'id' });
 }
-    }
 
     // 2. Query terfilter sesuai peran agar 1.000 guru & 1.000 siswa tidak saling membebani
     const questionSourceTable = (isGuruSession || isProktorSession) ? 'questions' : 'student_questions';
