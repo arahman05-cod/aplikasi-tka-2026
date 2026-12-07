@@ -1860,7 +1860,7 @@ function normalizeQuestionRecord(raw) {
     function loadStudentExamDraft() {
       try {
         const raw = localStorage.getItem(STUDENT_DRAFT_STORAGE_KEY);
-        if (!raw) return null;
+if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.profile || !parsed.teacher || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
           return null;
