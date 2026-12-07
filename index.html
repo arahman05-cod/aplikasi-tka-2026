@@ -2139,29 +2139,27 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
       }
     }
 
-    // Pastikan akun guru aktif juga tersimpan di tabel teachers Supabase
-    if (activeUserObj && activeUserObj.id && activeUserObj.token) {
-  await sbClient.from('teachers').upsert([sanitizeRowForDb('teachers', activeUserObj)], { onConflict: 'id' });
-} 
-const syncTeacherObj = !isProktorSession ? (activeUserObj || getWorkspaceTeacher()) : null;
-      if (syncTeacherObj && syncTeacherObj.id && typeof sbClient !== 'undefined' && sbClient) {
+    // Pastikan akun guru aktif & soal/TP lokal tersinkron ke Supabase
+      if (activeUserObj && activeUserObj.id && activeUserObj.token && typeof saveRecordToCloud === 'function') {
+        await saveRecordToCloud('teachers', activeUserObj.id, activeUserObj);
+      }
+      const syncTeacherObj = !isProktorSession ? (activeUserObj || getWorkspaceTeacher()) : null;
+      if (syncTeacherObj && syncTeacherObj.id && typeof saveRecordToCloud === 'function') {
         const localGuruQuestions = (state.questions || []).filter((q) => isOwnedByTeacher(q, syncTeacherObj));
-        if (localGuruQuestions.length > 0) {
-          const qRows = localGuruQuestions.map((q) => sanitizeRowForDb('questions', {
-            ...q,
-            teacherId: q.teacherId || syncTeacherObj.id,
-            teacherToken: String(q.teacherToken || syncTeacherObj.token || '').trim().toUpperCase()
-          }));
-          await sbClient.from('questions').upsert(qRows, { onConflict: 'id' });
+        for (const qItem of localGuruQuestions) {
+          await saveRecordToCloud('questions', qItem.id, {
+            ...qItem,
+            teacherId: qItem.teacherId || syncTeacherObj.id,
+            teacherToken: String(qItem.teacherToken || syncTeacherObj.token || '').trim().toUpperCase()
+          });
         }
         const localGuruTps = (state.tps || []).filter((t) => isOwnedByTeacher(t, syncTeacherObj));
-        if (localGuruTps.length > 0) {
-          const tpRows = localGuruTps.map((t) => sanitizeRowForDb('tps', {
-            ...t,
-            teacherId: t.teacherId || syncTeacherObj.id,
-            teacherToken: String(t.teacherToken || syncTeacherObj.token || '').trim().toUpperCase()
-          }));
-          await sbClient.from('tps').upsert(tpRows, { onConflict: 'id' });
+        for (const tpItem of localGuruTps) {
+          await saveRecordToCloud('tps', tpItem.id, {
+            ...tpItem,
+            teacherId: tpItem.teacherId || syncTeacherObj.id,
+            teacherToken: String(tpItem.teacherToken || syncTeacherObj.token || '').trim().toUpperCase()
+          });
         }
       }
     // 2. Query terfilter sesuai peran agar 1.000 guru & 1.000 siswa tidak saling membebani
