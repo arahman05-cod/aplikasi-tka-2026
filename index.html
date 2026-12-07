@@ -8873,12 +8873,70 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
     }, 1000);
   });
 })();
-    /* === PLUGIN UNIVERSAL KOREKSI SKOR SEMUA GURU (LAMA & BARU) === */
+   /* === PLUGIN FINAL UNIVERSAL KOREKSI SKOR (SOAL LAMA & GURU BARU - ANTI RACE CONDITION) === */
 (function initUniversalScoreFixPlugin() {
   if (typeof window === 'undefined' || window.__universalScoreFixInstalled) return;
   window.__universalScoreFixInstalled = true;
 
+  let lastHydratedSignature = '';
+  let isFetching = false;
+
+  function parseJsonSafe(val) {
+    if (val === null || val === undefined || val === '') return undefined;
+    if (typeof val !== 'string') return val;
+    try {
+      return JSON.parse(val);
+    } catch (e) {
+      return val;
+    }
+  }
+
+  function extractKeysFromRow(rawRow, existingQ) {
+    const norm = typeof normalizeQuestionRecord === 'function'
+      ? normalizeQuestionRecord(rawRow)
+      : (rawRow && rawRow.data && typeof rawRow.data === 'object' ? { id: rawRow.id, ...rawRow.data } : rawRow);
+
+    const src = { ...(rawRow || {}), ...(norm || {}) };
+    const merged = { ...src, ...existingQ };
+
+    // Parsing otomatis correctAnswerJson / answerKey / correctAnswer jika berbentuk string JSON
+    const parsedJson = parseJsonSafe(
+      src.correctAnswerJson !== undefined ? src.correctAnswerJson :
+      (src.answerKey !== undefined ? src.answerKey : src.correctAnswer)
+    );
+
+    const qType = String(merged.type || src.type || 'PG').toUpperCase();
+
+    if (src.correctPgIndex !== undefined && src.correctPgIndex !== null) {
+      merged.correctPgIndex = Number(src.correctPgIndex);
+    } else if (qType === 'PG' && parsedJson !== undefined && !Array.isArray(parsedJson) && typeof parsedJson !== 'boolean') {
+      merged.correctPgIndex = Number(parsedJson);
+    }
+
+    if (Array.isArray(src.correctMultiIndices)) {
+      merged.correctMultiIndices = src.correctMultiIndices;
+    } else if ((qType === 'PGK' || qType === 'MCMA' || qType === 'MULTI') && Array.isArray(parsedJson)) {
+      merged.correctMultiIndices = parsedJson.map(Number);
+    }
+
+    if (Array.isArray(src.correctBsBooleans)) {
+      merged.correctBsBooleans = src.correctBsBooleans;
+    } else if ((qType === 'BS' || qType === 'BENAR_SALAH' || qType === 'TF') && Array.isArray(parsedJson)) {
+      merged.correctBsBooleans = parsedJson;
+    }
+
+    if (src.correctAnswerJson !== undefined) merged.correctAnswerJson = src.correctAnswerJson;
+    if (src.correctAnswer !== undefined) merged.correctAnswer = src.correctAnswer;
+    if (src.answerKey !== undefined) merged.answerKey = src.answerKey;
+    if (src.weight !== undefined && src.weight !== null) merged.weight = Number(src.weight) || 1;
+    if (src.tpCode) merged.tpCode = src.tpCode;
+
+    merged.__keysHydrated = true;
+    return merged;
+  }
+
   async function hydrateStudentQuestionsWithKeys() {
+    if (isFetching) return;
     const ss = typeof state !== 'undefined' && state && state.studentSession;
     if (!ss || !Array.isArray(ss.questions) || ss.questions.length === 0) return;
     if (typeof sbClient === 'undefined' || !sbClient) return;
@@ -8886,14 +8944,17 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
     const qIds = ss.questions.map((q) => q && q.id).filter(Boolean);
     if (qIds.length === 0) return;
 
+    const sig = qIds.join(',');
+    const alreadyDone = lastHydratedSignature === sig && ss.questions.every((q) => q && q.__keysHydrated);
+    if (alreadyDone) return;
+
+    isFetching = true;
     try {
-      // Tarik langsung berdasarkan ID soal yang dikerjakan siswa (berlaku untuk SEMUA guru lama & baru!)
       let { data: rows } = await sbClient
         .from('questions')
         .select('*')
         .in('id', qIds);
 
-      // Fallback tambahan jika ada soal yang tersimpan memakai teacherId / teacherToken
       if ((!Array.isArray(rows) || rows.length === 0) && ss.teacher) {
         const tId = ss.teacher.id;
         const tTok = String(ss.teacher.token || '').trim();
@@ -8908,58 +8969,34 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
       }
 
       if (Array.isArray(rows) && rows.length > 0) {
-        const fullMap = new Map();
+        const rowMap = new Map();
         rows.forEach((r) => {
-          const norm = typeof normalizeQuestionRecord === 'function'
-            ? normalizeQuestionRecord(r)
-            : (r && r.data && typeof r.data === 'object' ? { id: r.id, ...r.data } : r);
-          if (norm && norm.id) fullMap.set(String(norm.id), norm);
+          if (r && r.id !== undefined && r.id !== null) {
+            rowMap.set(String(r.id), r);
+          }
         });
 
         ss.questions = ss.questions.map((q) => {
-          const full = fullMap.get(String(q.id));
-          if (!full) return q;
-          return {
-            ...full,
-            ...q,
-            correctPgIndex: full.correctPgIndex,
-            correctMultiIndices: full.correctMultiIndices,
-            correctBsBooleans: full.correctBsBooleans,
-            answerKey: full.answerKey,
-            correctAnswer: full.correctAnswer,
-            correctAnswerJson: full.correctAnswerJson,
-            weight: full.weight || q.weight || 1,
-            tpCode: full.tpCode || q.tpCode
-          };
+          const rawRow = rowMap.get(String(q.id));
+          return rawRow ? extractKeysFromRow(rawRow, q) : q;
         });
+
+        lastHydratedSignature = sig;
       }
     } catch (e) {
       console.warn('Universal score hydration fallback:', e);
+    } finally {
+      isFetching = false;
     }
   }
 
-  // Pencegat universal saat siswa menekan tombol konfirmasi kumpul jawaban ("Ya, Kumpulkan Jawaban")
-  document.addEventListener('click', function (e) {
-    const btn = e.target && e.target.closest ? e.target.closest('button') : null;
-    if (!btn) return;
-    const txt = (btn.textContent || '').trim();
-    if (
-      txt.indexOf('Ya, Kumpulkan') !== -1 ||
-      txt.indexOf('Selesai & Kumpulkan') !== -1 ||
-      txt.indexOf('Kumpulkan Jawaban') !== -1
-    ) {
+  // Otomatis berjalan setiap 1,5 detik saat sesi ujian siswa aktif (kunci siap jauh sebelum tombol Selesai diklik)
+  setInterval(function () {
+    const ss = typeof state !== 'undefined' && state && state.studentSession;
+    if (ss && Array.isArray(ss.questions) && ss.questions.length > 0 && !ss.finishedAt) {
       hydrateStudentQuestionsWithKeys();
     }
-  }, true);
-
-  // Cadangan pembungkus handleFinishExam jika dipanggil otomatis (timeout / pelanggaran layar penuh)
-  if (typeof handleFinishExam === 'function') {
-    const origFinish = handleFinishExam;
-    window.handleFinishExam = async function () {
-      await hydrateStudentQuestionsWithKeys();
-      return origFinish.apply(this, arguments);
-    };
-  }
+  }, 1500);
 })();
    </script>
 </body>
