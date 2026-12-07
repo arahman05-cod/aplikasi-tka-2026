@@ -2027,25 +2027,29 @@ const sanitizeRowForDb = (tableName, row) => {
       if (row.createdAt) cleanSess.createdAt = row.createdAt;
       return cleanSess;
     }
-  if (tableName === 'teachers') {
+ if (tableName === 'teachers') {
+        const existing = (typeof state !== 'undefined' && Array.isArray(state.teachers))
+          ? (state.teachers.find((t) => t.id === row.id) || {})
+          : {};
+        const merged = { ...existing, ...row };
         const cleanTeacher = {
-          id: row.id,
-          token: row.token || '',
-          name: row.name || '',
-          school: row.school || null,
-          subject: row.subject || '',
-          examDurationMinutes: Number(row.examDurationMinutes || row.durationMinutes) || 60,
-          targetQuestionCount: Number(row.targetQuestionCount) || 30,
-          role: row.role || 'guru',
-          proktorCode: row.proktorCode || null,
-          durationMinutes: Number(row.durationMinutes || row.examDurationMinutes) || 60,
-          status: row.status || 'active',
-          examOpen: Boolean(row.examOpen),
-          examDuration: Number(row.examDuration || row.examDurationMinutes) || 60,
-          password: row.password || '',
-          username: row.username || ''
+          id: merged.id,
+          token: merged.token || ('TKA' + String(Date.now()).slice(-4)),
+          name: merged.name || '',
+          school: merged.school !== undefined ? merged.school : null,
+          subject: merged.subject || '',
+          examDurationMinutes: Number(merged.examDurationMinutes || merged.durationMinutes) || 60,
+          targetQuestionCount: Number(merged.targetQuestionCount) || 30,
+          role: merged.role || 'guru',
+          proktorCode: merged.proktorCode || null,
+          durationMinutes: Number(merged.durationMinutes || merged.examDurationMinutes) || 60,
+          status: merged.status || 'active',
+          examOpen: Boolean(merged.examOpen),
+          examDuration: Number(merged.examDuration || merged.examDurationMinutes) || 60,
+          password: merged.password || '',
+          username: merged.username || ''
         };
-        if (row.createdAt) cleanTeacher.createdAt = row.createdAt;
+        if (merged.createdAt) cleanTeacher.createdAt = merged.createdAt;
         return cleanTeacher;
       }
             return row;
