@@ -2168,7 +2168,7 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
             tpQuery,
             sessQuery,
             isGuruSession || isProktorSession ? sbClient.from('blueprints').select('*') : Promise.resolve({ data: [] }),
-            isProktorSession ? sbClient.from('teacher_registrations').select('*') : Promise.resolve({ data: [] }),
+            isProktorSession ? sbClient.from('registrations').select('*') : Promise.resolve({ data: [] }),
           ]);
 
           if (shouldApplyQuestionResult) {
@@ -2290,7 +2290,7 @@ if (isGuruSession && activeUserObj) {
       await postToSpreadsheet({ action: 'upsert', table, data: record });
       try {
 if (typeof sbClient !== 'undefined' && sbClient && (table === 'registrations' || table === 'teachers')) {
-          const sbTargetTable = table === 'registrations' ? 'teacher_registrations' : 'teachers';
+          const sbTargetTable = table === 'registrations' ? 'registrations' : 'teachers';
           await sbClient.from(sbTargetTable).upsert({ id: recordId, data: record }, { onConflict: 'id' });
         } else if (typeof sbClient !== 'undefined' && sbClient && table === 'questions') {
           const tObj = (state.teachers || []).find((t) => t.id === record.teacherId) || {};
@@ -2360,7 +2360,7 @@ if (typeof sbClient !== 'undefined' && sbClient && (table === 'registrations' ||
       renderApp();
       try {
         if (typeof sbClient !== 'undefined' && sbClient) {
-          const sbTable = table === 'registrations' ? 'teacher_registrations' : table;
+          const sbTable = table === 'registrations' ? 'registrations' : table;
           await sbClient.from(sbTable).delete().eq('id', id);
           if (table === 'questions') {
             await sbClient.from('student_questions').delete().eq('id', id);
