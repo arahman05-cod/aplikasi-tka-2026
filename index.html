@@ -2027,6 +2027,27 @@ const sanitizeRowForDb = (tableName, row) => {
       if (row.createdAt) cleanSess.createdAt = row.createdAt;
       return cleanSess;
     }
+  if (tableName === 'teachers') {
+        const cleanTeacher = {
+          id: row.id,
+          token: row.token || '',
+          name: row.name || '',
+          school: row.school || null,
+          subject: row.subject || '',
+          examDurationMinutes: Number(row.examDurationMinutes || row.durationMinutes) || 60,
+          targetQuestionCount: Number(row.targetQuestionCount) || 30,
+          role: row.role || 'guru',
+          proktorCode: row.proktorCode || null,
+          durationMinutes: Number(row.durationMinutes || row.examDurationMinutes) || 60,
+          status: row.status || 'active',
+          examOpen: Boolean(row.examOpen),
+          examDuration: Number(row.examDuration || row.examDurationMinutes) || 60,
+          password: row.password || '',
+          username: row.username || ''
+        };
+        if (row.createdAt) cleanTeacher.createdAt = row.createdAt;
+        return cleanTeacher;
+      }
             return row;
           };
 
