@@ -2151,17 +2151,23 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
           let sessQuery = sbClient.from('sessions').select('*');
           let shouldApplyQuestionResult = true;
 
-          if (isGuruSession && !isProktorSession) {
-        const tTok = String(activeUserObj.token || '').trim();
-        if (tTok) {
-          qQuery = qQuery.or(`teacherId.eq.${activeUserObj.id},teacherToken.eq.${tTok}`);
-          tpQuery = tpQuery.or(`teacherId.eq.${activeUserObj.id},teacherToken.eq.${tTok}`);
-          sessQuery = sessQuery.or(`teacherId.eq.${activeUserObj.id},teacherToken.eq.${tTok}`);
-        } else {
-          qQuery = qQuery.eq('teacherId', activeUserObj.id);
-          tpQuery = tpQuery.eq('teacherId', activeUserObj.id);
-          sessQuery = sessQuery.eq('teacherId', activeUserObj.id);
-        }
+          const wsTeacherObj = !isProktorSession ? (activeUserObj || getWorkspaceTeacher()) : null;
+     if ((isGuruSession || wsTeacherObj) && !isProktorSession) {
+       const gId = wsTeacherObj?.id || activeUserObj?.id;
+       const tTok = String(wsTeacherObj?.token || activeUserObj?.token || '').trim();
+       if (tTok && gId) {
+         qQuery = qQuery.or(`teacherId.eq.${gId},teacherToken.eq.${tTok}`);
+         tpQuery = tpQuery.or(`teacherId.eq.${gId},teacherToken.eq.${tTok}`);
+         sessQuery = sessQuery.or(`teacherId.eq.${gId},teacherToken.eq.${tTok}`);
+       } else if (tTok) {
+         qQuery = qQuery.eq('teacherToken', tTok);
+         tpQuery = tpQuery.eq('teacherToken', tTok);
+         sessQuery = sessQuery.eq('teacherToken', tTok);
+       } else {
+         qQuery = qQuery.eq('teacherId', gId);
+         tpQuery = tpQuery.eq('teacherId', gId);
+         sessQuery = sessQuery.eq('teacherId', gId);
+       }
       } else if (!isProktorSession && !forceFull) {
             const activeToken = String(state.studentTokenInput || state.activeExamToken || '').trim();
             if (activeToken) {
@@ -2301,7 +2307,7 @@ if (isGuruSession && activeUserObj) {
       }
 
       saveLocalBackupDb();
-      await postToSpreadsheet({ action: 'upsert', table, data: record });
+      try { await postToSpreadsheet({ action: 'upsert', table, data: record }); } catch (spErr) { console.warn('Spreadsheet sync skipped:', spErr); }
       try {
 if (typeof sbClient !== 'undefined' && sbClient && table === 'questions') {
           const tObj = (state.teachers || []).find((t) => t.id === record.teacherId) || {};
