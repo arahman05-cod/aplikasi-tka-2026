@@ -8892,7 +8892,7 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
       if (typeof sbClient !== 'undefined' && sbClient && token) {
         const { data: rows } = await sbClient
           .from('questions')
-          .select('id, data')
+          .select('*')
           .eq('teacherToken', token);
 
         if (Array.isArray(rows) && rows.length > 0) {
