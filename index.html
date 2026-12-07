@@ -2126,8 +2126,9 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
     }
 
     // Pastikan akun guru aktif juga tersimpan di tabel teachers Supabase
-    if (activeUserObj && activeUserObj.id) {
-      await sbClient.from('teachers').upsert([activeUserObj], { onConflict: 'id' });
+    if (activeUserObj && activeUserObj.id && activeUserObj.token) {
+  await sbClient.from('teachers').upsert([sanitizeRowForDb('teachers', activeUserObj)], { onConflict: 'id' });
+}
     }
 
     // 2. Query terfilter sesuai peran agar 1.000 guru & 1.000 siswa tidak saling membebani
