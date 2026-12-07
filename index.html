@@ -8873,6 +8873,60 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
     }, 1000);
   });
 })();
+    /* === PLUGIN KOREKSI SKOR & KUNCI JAWABAN SUPABASE (NON-DESTRUCTIVE) === */
+(function initSupabaseScoreFixPlugin() {
+  if (typeof window === 'undefined' || window.__supabaseScoreFixInstalled) return;
+  window.__supabaseScoreFixInstalled = true;
+
+  const originalHandleFinishExam = typeof handleFinishExam === 'function' ? handleFinishExam : null;
+  if (!originalHandleFinishExam) return;
+
+  window.handleFinishExam = async function patchedHandleFinishExam(isAutoTimeout = false, isViolationAutofinish = false) {
+    const ss = state && state.studentSession;
+    if (!ss || !ss.profile || !ss.teacher || !Array.isArray(ss.questions) || ss.questions.length === 0) {
+      return originalHandleFinishExam.apply(this, arguments);
+    }
+
+    try {
+      const token = String(ss.teacher.token || '').trim().toUpperCase();
+      if (typeof sbClient !== 'undefined' && sbClient && token) {
+        const { data: rows } = await sbClient
+          .from('questions')
+          .select('id, data')
+          .eq('teacherToken', token);
+
+        if (Array.isArray(rows) && rows.length > 0) {
+          const fullMap = new Map();
+          rows.forEach((r) => {
+            const norm = typeof normalizeQuestionRecord === 'function'
+              ? normalizeQuestionRecord(r)
+              : (r && r.data && typeof r.data === 'object' ? { id: r.id, ...r.data } : r);
+            if (norm && norm.id) fullMap.set(norm.id, norm);
+          });
+
+          ss.questions = ss.questions.map((q) => {
+            const full = fullMap.get(q.id);
+            return full
+              ? {
+                  ...full,
+                  ...q,
+                  correctPgIndex: full.correctPgIndex,
+                  correctMultiIndices: full.correctMultiIndices,
+                  correctBsBooleans: full.correctBsBooleans,
+                  answerKey: full.answerKey,
+                  correctAnswer: full.correctAnswer
+                }
+              : q;
+          });
+        }
+      }
+    } catch (e) {
+      console.warn('Score key sync fallback:', e);
+    }
+
+    return originalHandleFinishExam.apply(this, arguments);
+  };
+})();
 </script>
 </body>
 </html>
