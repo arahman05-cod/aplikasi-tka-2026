@@ -5807,6 +5807,7 @@ Berikan penilaian OBJEKTIF dan KRITIS:
         async () => {
           const newTeacherId = await saveRecordUnified('teachers', null, {
             name,
+            school: String(state.teacherForm.school || '').trim(),
             subject,
             username,
             password,
