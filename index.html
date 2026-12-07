@@ -8873,7 +8873,7 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
     }, 1000);
   });
 })();
-   /* === PLUGIN FINAL UNIVERSAL KOREKSI SKOR (SOAL LAMA & GURU BARU - ANTI RACE CONDITION) === */
+/* === PLUGIN FINAL UNIVERSAL KOREKSI SKOR (100% SESUAI HANDLEFINISHEXAM) === */
 (function initUniversalScoreFixPlugin() {
   if (typeof window === 'undefined' || window.__universalScoreFixInstalled) return;
   window.__universalScoreFixInstalled = true;
@@ -8881,58 +8881,50 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
   let lastHydratedSignature = '';
   let isFetching = false;
 
-  function parseJsonSafe(val) {
-    if (val === null || val === undefined || val === '') return undefined;
-    if (typeof val !== 'string') return val;
-    try {
-      return JSON.parse(val);
-    } catch (e) {
-      return val;
-    }
-  }
+  function parseAnswerKey(rawRow) {
+    if (!rawRow || typeof rawRow !== 'object') return undefined;
 
-  function extractKeysFromRow(rawRow, existingQ) {
-    const norm = typeof normalizeQuestionRecord === 'function'
-      ? normalizeQuestionRecord(rawRow)
-      : (rawRow && rawRow.data && typeof rawRow.data === 'object' ? { id: rawRow.id, ...rawRow.data } : rawRow);
-
-    const src = { ...(rawRow || {}), ...(norm || {}) };
-    const merged = { ...src, ...existingQ };
-
-    // Parsing otomatis correctAnswerJson / answerKey / correctAnswer jika berbentuk string JSON
-    const parsedJson = parseJsonSafe(
-      src.correctAnswerJson !== undefined ? src.correctAnswerJson :
-      (src.answerKey !== undefined ? src.answerKey : src.correctAnswer)
-    );
-
-    const qType = String(merged.type || src.type || 'PG').toUpperCase();
-
-    if (src.correctPgIndex !== undefined && src.correctPgIndex !== null) {
-      merged.correctPgIndex = Number(src.correctPgIndex);
-    } else if (qType === 'PG' && parsedJson !== undefined && !Array.isArray(parsedJson) && typeof parsedJson !== 'boolean') {
-      merged.correctPgIndex = Number(parsedJson);
+    // 1. Jika fungsi bawaan normalizeQuestionRecord tersedia, gunakan hasil parsing resminya
+    if (typeof normalizeQuestionRecord === 'function') {
+      try {
+        const norm = normalizeQuestionRecord(rawRow);
+        if (norm && norm.correctAnswer !== undefined && norm.correctAnswer !== null) {
+          return norm.correctAnswer;
+        }
+      } catch (e) {}
     }
 
-    if (Array.isArray(src.correctMultiIndices)) {
-      merged.correctMultiIndices = src.correctMultiIndices;
-    } else if ((qType === 'PGK' || qType === 'MCMA' || qType === 'MULTI') && Array.isArray(parsedJson)) {
-      merged.correctMultiIndices = parsedJson.map(Number);
+    // 2. Fallback parsing mandiri dari correctAnswerJson / answerKey / correctAnswer
+    const rawJson =
+      rawRow.correctAnswerJson !== undefined && rawRow.correctAnswerJson !== null && rawRow.correctAnswerJson !== ''
+        ? rawRow.correctAnswerJson
+        : rawRow.answerKey !== undefined && rawRow.answerKey !== null && rawRow.answerKey !== ''
+          ? rawRow.answerKey
+          : rawRow.correctAnswer;
+
+    if (rawJson === undefined || rawJson === null || rawJson === '') return undefined;
+
+    let parsed = rawJson;
+    if (typeof rawJson === 'string') {
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch (e) {
+        parsed = rawJson;
+      }
     }
 
-    if (Array.isArray(src.correctBsBooleans)) {
-      merged.correctBsBooleans = src.correctBsBooleans;
-    } else if ((qType === 'BS' || qType === 'BENAR_SALAH' || qType === 'TF') && Array.isArray(parsedJson)) {
-      merged.correctBsBooleans = parsedJson;
+    const qType = String(rawRow.type || 'PG').toUpperCase();
+    if (qType === 'PG') {
+      const num = Number(parsed);
+      return Number.isNaN(num) ? parsed : num;
     }
-
-    if (src.correctAnswerJson !== undefined) merged.correctAnswerJson = src.correctAnswerJson;
-    if (src.correctAnswer !== undefined) merged.correctAnswer = src.correctAnswer;
-    if (src.answerKey !== undefined) merged.answerKey = src.answerKey;
-    if (src.weight !== undefined && src.weight !== null) merged.weight = Number(src.weight) || 1;
-    if (src.tpCode) merged.tpCode = src.tpCode;
-
-    merged.__keysHydrated = true;
-    return merged;
+    if (qType === 'PG_KOMPLEKS') {
+      return Array.isArray(parsed) ? parsed.map(Number) : [];
+    }
+    if (qType === 'BENAR_SALAH') {
+      return Array.isArray(parsed) ? parsed : [];
+    }
+    return parsed;
   }
 
   async function hydrateStudentQuestionsWithKeys() {
@@ -8945,16 +8937,19 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
     if (qIds.length === 0) return;
 
     const sig = qIds.join(',');
-    const alreadyDone = lastHydratedSignature === sig && ss.questions.every((q) => q && q.__keysHydrated);
-    if (alreadyDone) return;
+    if (lastHydratedSignature === sig && ss.questions.every((q) => q && q.__keysHydrated)) {
+      return;
+    }
 
     isFetching = true;
     try {
+      // Tarik langsung berdasarkan ID soal yang dikerjakan siswa (universal untuk guru lama & guru baru)
       let { data: rows } = await sbClient
         .from('questions')
         .select('*')
         .in('id', qIds);
 
+      // Cadangan jika pencarian ID belum mengembalikan data
       if ((!Array.isArray(rows) || rows.length === 0) && ss.teacher) {
         const tId = ss.teacher.id;
         const tTok = String(ss.teacher.token || '').trim();
@@ -8976,9 +8971,17 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
           }
         });
 
-        ss.questions = ss.questions.map((q) => {
+        ss.questions.forEach((q) => {
           const rawRow = rowMap.get(String(q.id));
-          return rawRow ? extractKeysFromRow(rawRow, q) : q;
+          if (!rawRow) return;
+          const resolvedKey = parseAnswerKey(rawRow);
+          if (resolvedKey !== undefined) {
+            q.correctAnswer = resolvedKey;
+          }
+          if (rawRow.correctAnswerJson !== undefined) q.correctAnswerJson = rawRow.correctAnswerJson;
+          if (rawRow.weight !== undefined && rawRow.weight !== null) q.weight = Number(rawRow.weight) || 20;
+          if (rawRow.tpCode) q.tpCode = rawRow.tpCode;
+          q.__keysHydrated = true;
         });
 
         lastHydratedSignature = sig;
@@ -8990,7 +8993,7 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
     }
   }
 
-  // Otomatis berjalan setiap 1,5 detik saat sesi ujian siswa aktif (kunci siap jauh sebelum tombol Selesai diklik)
+  // Jalankan otomatis setiap 1,5 detik selama ujian berlangsung (kunci siap jauh sebelum tombol Selesai diklik)
   setInterval(function () {
     const ss = typeof state !== 'undefined' && state && state.studentSession;
     if (ss && Array.isArray(ss.questions) && ss.questions.length > 0 && !ss.finishedAt) {
