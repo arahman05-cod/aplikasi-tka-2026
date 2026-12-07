@@ -8758,5 +8758,96 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
       }
     })();
   </script>
+  <script>
+(function () {
+  let isSyncingStudentSessions = false;
+  let lastSessionSyncAt = 0;
+
+  async function syncStudentSessionsPlugin(force) {
+    try {
+      const now = Date.now();
+      if (isSyncingStudentSessions) return;
+      if (!force && now - lastSessionSyncAt < 1500) return;
+      if (typeof sbClient === 'undefined' || !sbClient || typeof state === 'undefined' || !state) return;
+
+      isSyncingStudentSessions = true;
+      lastSessionSyncAt = now;
+
+      const { data, error } = await sbClient
+        .from('sessions')
+        .select('*')
+        .limit(500);
+
+      if (error || !Array.isArray(data)) return;
+
+      const teachersList = Array.isArray(state.teachers) ? state.teachers : [];
+      const tokenToTeacherId = {};
+      teachersList.forEach(function (t) {
+        if (t && t.token && t.id) {
+          tokenToTeacherId[String(t.token).trim().toUpperCase()] = String(t.id).trim();
+        }
+      });
+
+      const normalized = data.map(function (row) {
+        const cleanToken = String(row.teacherToken || row.token || '').trim().toUpperCase();
+        const resolvedTeacherId = row.teacherId || tokenToTeacherId[cleanToken] || '';
+        return Object.assign({}, row, {
+          teacherId: resolvedTeacherId,
+          teacherToken: cleanToken
+        });
+      });
+
+      const existing = Array.isArray(state.sessions) ? state.sessions : [];
+      const mergedMap = new Map();
+      existing.forEach(function (item) {
+        if (item && item.id) mergedMap.set(String(item.id), item);
+      });
+
+      let hasChanges = false;
+      normalized.forEach(function (item) {
+        if (!item || !item.id) return;
+        const key = String(item.id);
+        const prev = mergedMap.get(key);
+        if (!prev || prev.status !== item.status || prev.score !== item.score || prev.updatedAt !== item.updatedAt) {
+          hasChanges = true;
+        }
+        mergedMap.set(key, item);
+      });
+
+      if (hasChanges || mergedMap.size !== existing.length) {
+        state.sessions = Array.from(mergedMap.values());
+        if (typeof renderApp === 'function') {
+          renderApp();
+        }
+      }
+    } catch (err) {
+      console.warn('Info sinkron sesi siswa:', err);
+    } finally {
+      isSyncingStudentSessions = false;
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    const label = (btn.textContent || '').trim();
+    if (
+      label.indexOf('Sinkronkan Data') !== -1 ||
+      label.indexOf('Rekap Nilai Siswa') !== -1 ||
+      label.indexOf('Beranda Utama') !== -1
+    ) {
+      setTimeout(function () {
+        syncStudentSessionsPlugin(label.indexOf('Sinkronkan Data') !== -1);
+      }, 350);
+    }
+  });
+
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      syncStudentSessionsPlugin(true);
+    }, 1000);
+  });
+})();
+</script>
 </body>
 </html>
