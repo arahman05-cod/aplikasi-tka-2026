@@ -2052,7 +2052,7 @@ const sanitizeRowForDb = (tableName, row) => {
         if (merged.createdAt) cleanTeacher.createdAt = merged.createdAt;
         return cleanTeacher;
       }
-  if (table === 'registrations') {
+  if (tableName === 'registrations') {
     const cleanReg = {
       id: String(row.id || ''),
       data: (row.data && typeof row.data === 'object') ? row.data : row,
