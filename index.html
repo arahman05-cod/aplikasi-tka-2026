@@ -3501,12 +3501,12 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
         let earnedWeight = 0;
         const tpAccumulator = {};
 let answerKeyMap = new Map();
-    if (typeof sbClient !== 'undefined' && sbClient && st.teacher && st.teacher.token) {
+    if (typeof sbClient !== 'undefined' && sbClient && ss.teacher && ss.teacher.token) {
       try {
         const { data: keyRows } = await sbClient
           .from('questions')
           .select('id, correctAnswer, correctAnswerJson')
-          .eq('teacherToken', st.teacher.token);
+          .eq('teacherToken', ss.teacher.token);
         if (Array.isArray(keyRows)) {
           keyRows.forEach((kr) => {
             const normKr = normalizeQuestionRecord(kr);
