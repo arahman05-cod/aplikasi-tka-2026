@@ -2052,6 +2052,20 @@ const sanitizeRowForDb = (tableName, row) => {
         if (merged.createdAt) cleanTeacher.createdAt = merged.createdAt;
         return cleanTeacher;
       }
+  if (table === 'registrations') {
+    const cleanReg = {
+      id: String(row.id || ''),
+      data: (row.data && typeof row.data === 'object') ? row.data : row,
+      status: String(row.status || 'pending'),
+      password: String(row.password || ''),
+      passwordHash: String(row.passwordHash || ''),
+      subject: String(row.subject || row.mapel || ''),
+      school: String(row.school || row.schoolName || ''),
+      updatedAt: new Date().toISOString()
+    };
+    if (row.createdAt) cleanReg.createdAt = row.createdAt;
+    return cleanReg;
+  }
             return row;
           };
 
