@@ -76,7 +76,7 @@ function buildPayloadForModel(modelName, systemPrompt, userPrompt, responseSchem
   };
 }
 
-async function callGroqFallback(groqKey, systemPrompt, userPrompt, timeoutMs = 4500) {
+async function callGroqFallback(groqKeys, systemPrompt, userPrompt, deadlineMs) {
   const schemaInstruction = `\n\nWAJIB keluarkan HANYA JSON valid dengan format persis (kelompokkan 2-3 soal berurutan menggunakan kode stimulusGroup yang sama, misalnya G1 lalu G2, dengan stimulusText identik di dalam kelompok yang sama):
 {"items":[{"stimulusGroup":"G1","stimulusTitle":"Judul Naskah Stimulus","stimulusText":"Teks naskah stimulus kontekstual 2-3 paragraf yang kaya data dan digunakan bersama untuk 2-3 soal berurutan.","deepLearningPhase":"...","graduateDimension":"...","material":"...","stimulusType":"...","indicator":"...","cognitiveLevel":"L2 - Aplikasi (C3) atau L3 - Penalaran (C4)","questionType":"PG atau PG_KOMPLEKS atau BENAR_SALAH","questionText":"Pokok pertanyaan spesifik butir ini tanpa mengulang naskah stimulus","optionStructureSummary":"...","options":["opsi 1","opsi 2","opsi 3","opsi 4","opsi 5"],"correctPgIndex":0,"correctMultiIndices":[0,1],"correctBsBooleans":[true,false,true,false,true]}]}`;
 
@@ -85,57 +85,64 @@ async function callGroqFallback(groqKey, systemPrompt, userPrompt, timeoutMs = 4
       ...(cachedGroqModel ? [cachedGroqModel] : []),
       'llama-3.3-70b-versatile',
       'llama-3.1-8b-instant',
-      'meta-llama/llama-4-scout-17b-16e-instruct',
+      'openai/gpt-oss-120b',
     ]),
   ];
 
   let lastGroqErr = 'Tidak ada model Groq yang merespons.';
+  const maxKeysToTry = Math.min(groqKeys.length, 3);
 
-  for (const modelName of modelsToTry) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  for (let k = 0; k < maxKeysToTry; k++) {
+    if (Date.now() > deadlineMs - 1500) break;
+    const activeGroqKey = groqKeys[(groqKeyCursor + k) % groqKeys.length];
 
-    try {
-      const messages = [
-        {
-          role: 'system',
-          content: `${systemPrompt || 'Anda adalah penyusun soal TKA profesional.'}${schemaInstruction}`,
-        },
-        { role: 'user', content: userPrompt },
-      ];
+    for (const modelName of modelsToTry) {
+      const remaining = deadlineMs - Date.now();
+      if (remaining < 2000) break;
 
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${groqKey}`,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: modelName,
-          temperature: 0.65,
-          response_format: { type: 'json_object' },
-          messages,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), Math.min(remaining, 7000));
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        lastGroqErr = data?.error?.message || `Groq HTTP ${res.status}`;
-        if (cachedGroqModel === modelName) cachedGroqModel = null;
-        if (res.status === 401 || res.status === 429) throw new Error(lastGroqErr);
-        continue;
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${activeGroqKey}`,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: modelName,
+            temperature: 0.65,
+            response_format: { type: 'json_object' },
+            messages: [
+              {
+                role: 'system',
+                content: `${systemPrompt || 'Anda adalah penyusun soal TKA profesional.'}${schemaInstruction}`,
+              },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          lastGroqErr = data?.error?.message || `Groq HTTP ${res.status}`;
+          if (cachedGroqModel === modelName) cachedGroqModel = null;
+          if (res.status === 401 || res.status === 429) break; // Ganti ke Groq key berikutnya
+          continue;
+        }
+
+        const rawText = data?.choices?.[0]?.message?.content || '';
+        const parsed = parseJsonSafely(rawText);
+        cachedGroqModel = modelName;
+        groqKeyCursor = (groqKeyCursor + k + 1) % groqKeys.length;
+        return { model: modelName, parsed };
+      } catch (err) {
+        lastGroqErr = err?.name === 'AbortError' ? `Groq ${modelName} timeout.` : err?.message || lastGroqErr;
+      } finally {
+        clearTimeout(timeoutId);
       }
-
-      const rawText = data?.choices?.[0]?.message?.content || '';
-      const parsed = parseJsonSafely(rawText);
-      cachedGroqModel = modelName;
-      return { model: modelName, parsed };
-    } catch (err) {
-      lastGroqErr = err?.name === 'AbortError' ? `Groq ${modelName} timeout.` : err?.message || lastGroqErr;
-      if (String(lastGroqErr).toLowerCase().includes('invalid api key')) throw new Error(lastGroqErr);
-    } finally {
-      clearTimeout(timeoutId);
     }
   }
 
@@ -176,76 +183,84 @@ export default async function handler(req, res) {
   }
 
   const startedAt = Date.now();
-  const MAX_TOTAL_MS = 8500;
+  const DEADLINE_MS = startedAt + 24000; // Total maksimal 24 detik
 
   try {
     const { systemPrompt, userPrompt, responseSchema } = body;
     if (!userPrompt) return res.status(400).json({ ok: false, error: 'Prompt tidak boleh kosong.' });
 
-    let lastError = 'Gagal menghubungi layanan AI.';
-    let lastStatus = 502;
+    let geminiError = '';
 
     if (geminiKeys.length > 0) {
-      const models = [...new Set([...(cachedWorkingModel ? [cachedWorkingModel] : []), 'gemini-2.5-flash', 'gemini-2.5-flash-lite'])];
-      const activeKey = geminiKeys[keyCursor % geminiKeys.length];
-      keyCursor = (keyCursor + 1) % geminiKeys.length;
+      const models = [
+        ...new Set([
+          ...(cachedWorkingModel ? [cachedWorkingModel] : []),
+          'gemini-2.5-flash',
+          'gemini-2.0-flash',
+          'gemini-2.5-flash-lite',
+        ]),
+      ];
 
-      for (const modelName of models) {
-        const elapsed = Date.now() - startedAt;
-        if (elapsed > 4500 && groqKeys.length > 0) break;
+      const maxGeminiKeys = Math.min(geminiKeys.length, 3);
+      for (let k = 0; k < maxGeminiKeys; k++) {
+        if (Date.now() - startedAt > 11000 && groqKeys.length > 0) break;
+        const activeKey = geminiKeys[(keyCursor + k) % geminiKeys.length];
 
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(activeKey)}`;
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), groqKeys.length > 0 ? 4200 : 8000);
+        for (const modelName of models) {
+          if (Date.now() - startedAt > 11000 && groqKeys.length > 0) break;
 
-        try {
-          const googleRes = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify(buildPayloadForModel(modelName, systemPrompt, userPrompt, responseSchema, true)),
-          });
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(activeKey)}`;
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), groqKeys.length > 0 ? 5500 : 12000);
 
-          const data = await googleRes.json().catch(() => ({}));
-          if (!googleRes.ok) {
-            lastStatus = googleRes.status;
-            lastError = data?.error?.message || `HTTP ${googleRes.status}`;
+          try {
+            const googleRes = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify(buildPayloadForModel(modelName, systemPrompt, userPrompt, responseSchema, true)),
+            });
+
+            const data = await googleRes.json().catch(() => ({}));
+            if (!googleRes.ok) {
+              geminiError = data?.error?.message || `Gemini HTTP ${googleRes.status}`;
+              if (cachedWorkingModel === modelName) cachedWorkingModel = null;
+              if (googleRes.status === 400 || googleRes.status === 403 || googleRes.status === 429) break; // Ganti ke Gemini key berikutnya
+              continue;
+            }
+
+            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const parsed = parseJsonSafely(rawText);
+            cachedWorkingModel = modelName;
+            keyCursor = (keyCursor + k + 1) % geminiKeys.length;
+            return res.status(200).json({ ok: true, model: modelName, result: parsed });
+          } catch (attemptErr) {
             if (cachedWorkingModel === modelName) cachedWorkingModel = null;
-            continue;
+            geminiError = attemptErr?.name === 'AbortError' ? `Gemini ${modelName} timeout.` : attemptErr?.message || geminiError;
+          } finally {
+            clearTimeout(timeoutId);
           }
-
-          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          const parsed = parseJsonSafely(rawText);
-          cachedWorkingModel = modelName;
-          return res.status(200).json({ ok: true, model: modelName, result: parsed });
-        } catch (attemptErr) {
-          if (cachedWorkingModel === modelName) cachedWorkingModel = null;
-          lastStatus = attemptErr?.name === 'AbortError' ? 504 : 502;
-          lastError = attemptErr?.name === 'AbortError' ? `Gemini ${modelName} timeout.` : attemptErr?.message || lastError;
-        } finally {
-          clearTimeout(timeoutId);
         }
       }
     }
 
-    if (groqKeys.length > 0 && Date.now() - startedAt < MAX_TOTAL_MS) {
-      const activeGroqKey = groqKeys[groqKeyCursor % groqKeys.length];
-      groqKeyCursor = (groqKeyCursor + 1) % groqKeys.length;
-      const remainingMs = Math.max(2500, MAX_TOTAL_MS - (Date.now() - startedAt));
-
+    if (groqKeys.length > 0 && Date.now() < DEADLINE_MS - 2000) {
       try {
-        const groqResult = await callGroqFallback(activeGroqKey, systemPrompt, userPrompt, remainingMs);
+        const groqResult = await callGroqFallback(groqKeys, systemPrompt, userPrompt, DEADLINE_MS);
         return res.status(200).json({
           ok: true,
           model: `groq/${groqResult.model}`,
           result: groqResult.parsed,
         });
       } catch (groqErr) {
-        lastError = `Groq gagal: ${groqErr?.message || lastError}`;
+        return res.status(502).json({
+          ok: false,
+          error: `Gemini: ${geminiError || 'gagal'} | Groq: ${groqErr?.message || 'gagal'}`,
+        });
       }
     }
 
-    return res.status(lastStatus).json({ ok: false, error: lastError });
+    return res.status(502).json({ ok: false, error: geminiError || 'Gagal menghubungi layanan AI.' });
   } catch (err) {
     return res.status(500).json({
       ok: false,
