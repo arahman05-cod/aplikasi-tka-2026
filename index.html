@@ -2305,7 +2305,7 @@ if (isGuruSession && activeUserObj) {
       try {
 if (typeof sbClient !== 'undefined' && sbClient && (table === 'registrations' || table === 'teachers')) {
           const sbTargetTable = table === 'registrations' ? 'registrations' : 'teachers';
-          await sbClient.from(sbTargetTable).upsert({ id: recordId, data: record }, { onConflict: 'id' });
+          await sbClient.from(sbTargetTable).upsert([sanitizeRowForDb(sbTargetTable, { ...record, id: recordId })], { onConflict: 'id' });
         } else if (typeof sbClient !== 'undefined' && sbClient && table === 'questions') {
           const tObj = (state.teachers || []).find((t) => t.id === record.teacherId) || {};
           const cleanToken = String(record.teacherToken || tObj.token || '').trim().toUpperCase();
