@@ -2142,8 +2142,28 @@ async function fetchFromSpreadsheet(overrideUrl = '', silent = true, forceFull =
     // Pastikan akun guru aktif juga tersimpan di tabel teachers Supabase
     if (activeUserObj && activeUserObj.id && activeUserObj.token) {
   await sbClient.from('teachers').upsert([sanitizeRowForDb('teachers', activeUserObj)], { onConflict: 'id' });
-}
-
+} 
+const syncTeacherObj = !isProktorSession ? (activeUserObj || getWorkspaceTeacher()) : null;
+      if (syncTeacherObj && syncTeacherObj.id && typeof sbClient !== 'undefined' && sbClient) {
+        const localGuruQuestions = (state.questions || []).filter((q) => isOwnedByTeacher(q, syncTeacherObj));
+        if (localGuruQuestions.length > 0) {
+          const qRows = localGuruQuestions.map((q) => sanitizeRowForDb('questions', {
+            ...q,
+            teacherId: q.teacherId || syncTeacherObj.id,
+            teacherToken: String(q.teacherToken || syncTeacherObj.token || '').trim().toUpperCase()
+          }));
+          await sbClient.from('questions').upsert(qRows, { onConflict: 'id' });
+        }
+        const localGuruTps = (state.tps || []).filter((t) => isOwnedByTeacher(t, syncTeacherObj));
+        if (localGuruTps.length > 0) {
+          const tpRows = localGuruTps.map((t) => sanitizeRowForDb('tps', {
+            ...t,
+            teacherId: t.teacherId || syncTeacherObj.id,
+            teacherToken: String(t.teacherToken || syncTeacherObj.token || '').trim().toUpperCase()
+          }));
+          await sbClient.from('tps').upsert(tpRows, { onConflict: 'id' });
+        }
+      }
     // 2. Query terfilter sesuai peran agar 1.000 guru & 1.000 siswa tidak saling membebani
     const questionSourceTable = (isGuruSession || isProktorSession || getWorkspaceTeacher()) ? 'questions' : 'student_questions';
       let qQuery = sbClient.from(questionSourceTable).select('*');
@@ -3308,6 +3328,7 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
 
       if (matched.role === 'guru') {
         state.selectedWorkspaceTeacherId = matched.id;
+        setTimeout(() => { if (typeof fetchFromSpreadsheet === 'function') fetchFromSpreadsheet('', false); }, 150);
       } else if (
         !state.selectedWorkspaceTeacherId ||
         !state.teachers.some((t) => t.id === state.selectedWorkspaceTeacherId && t.role === 'guru')
