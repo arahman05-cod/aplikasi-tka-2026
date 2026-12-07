@@ -3500,13 +3500,31 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
         let totalWeight = 0;
         let earnedWeight = 0;
         const tpAccumulator = {};
-
+let answerKeyMap = new Map();
+    if (typeof sbClient !== 'undefined' && sbClient && st.teacher && st.teacher.token) {
+      try {
+        const { data: keyRows } = await sbClient
+          .from('questions')
+          .select('id, correctAnswer, correctAnswerJson')
+          .eq('teacherToken', st.teacher.token);
+        if (Array.isArray(keyRows)) {
+          keyRows.forEach((kr) => {
+            const normKr = normalizeQuestionRecord(kr);
+            answerKeyMap.set(String(kr.id), normKr.correctAnswer);
+          });
+        }
+      } catch (e) {
+        console.warn('Gagal mengambil kunci jawaban dari Supabase:', e);
+      }
+    }
         ss.questions.forEach((q) => {
           const w = Number(q.weight) || 20;
           totalWeight += w;
           const ans = ss.answers[q.id];
           let ratio = 0;
-
+if (answerKeyMap.has(String(q.id))) {
+        q.correctAnswer = answerKeyMap.get(String(q.id));
+      }
           if (q.type === 'PG') {
             if (typeof ans === 'number' && ans === Number(q.correctAnswer)) {
               ratio = 1;
@@ -3655,6 +3673,7 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
           teacherName: ss.teacher.name,
           subject: ss.teacher.subject,
           tokenUsed: ss.profile.token,
+          teacherToken: st.profile.token,
           status: 'selesai',
           startedAt: startedAtIso,
           finishedAt: finishedAtIso,
@@ -3687,6 +3706,8 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
           await sbClient.from('sessions').insert({
             id: targetSessionId,
             teacherId: finalRecord.teacherId,
+            teacherToken: finalRecord.teacherToken,
+          tokenUsed: finalRecord.tokenUsed,
             studentName: finalRecord.studentName,
             nisn: finalRecord.nisn,
             studentClass: finalRecord.studentClass,
