@@ -2910,6 +2910,7 @@ if (typeof sbClient !== 'undefined' && sbClient && (table === 'registrations' ||
         ...state.teacherForm,
         editingId: null,
         sourceRegistrationId: reg.id,
+        school: reg.schoolName || '',
         name: reg.teacherName || '',
         subject: reg.subject || '',
         username: reg.username || '',
