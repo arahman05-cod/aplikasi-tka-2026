@@ -3505,7 +3505,7 @@ let answerKeyMap = new Map();
       try {
         const { data: keyRows } = await sbClient
           .from('questions')
-          .select('id, correctAnswer, correctAnswerJson')
+          .select('id, correctAnswerJson')
           .eq('teacherToken', ss.teacher.token);
         if (Array.isArray(keyRows)) {
           keyRows.forEach((kr) => {
