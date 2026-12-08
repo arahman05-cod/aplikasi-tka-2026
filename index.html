@@ -3563,20 +3563,42 @@ const activeSbClient = (typeof sbClient !== 'undefined' && sbClient) ? sbClient 
         let earnedWeight = 0;
         const tpAccumulator = {};
 let answerKeyMap = new Map();
-    if (typeof sbClient !== 'undefined' && sbClient && ss.teacher && ss.teacher.token) {
+    if (typeof sbClient !== 'undefined' && sbClient && Array.isArray(ss.questions) && ss.questions.length > 0) {
       try {
-        const { data: keyRows } = await sbClient
+        const qIds = ss.questions.map((item) => item.id).filter(Boolean);
+        let { data: keyRows } = await sbClient
           .from('questions')
-          .select('id, correctAnswerJson')
-          .eq('teacherToken', ss.teacher.token);
+          .select('*')
+          .in('id', qIds);
+
+        if ((!Array.isArray(keyRows) || keyRows.length === 0) && ss.teacher && ss.teacher.id) {
+          const resByTeacher = await sbClient
+            .from('questions')
+            .select('*')
+            .eq('teacherId', ss.teacher.id);
+          keyRows = resByTeacher.data || [];
+        }
+
         if (Array.isArray(keyRows)) {
           keyRows.forEach((kr) => {
-            const normKr = normalizeQuestionRecord(kr);
-            answerKeyMap.set(String(kr.id), normKr.correctAnswer);
+            const normKr = typeof normalizeQuestionRecord === 'function' ? normalizeQuestionRecord(kr) : kr;
+            let ansVal = normKr && normKr.correctAnswer !== undefined ? normKr.correctAnswer : kr.correctAnswer;
+            if ((ansVal === undefined || ansVal === null || ansVal === 0) && kr.correctAnswerJson !== undefined && kr.correctAnswerJson !== null && kr.correctAnswerJson !== '') {
+              try {
+                ansVal = typeof kr.correctAnswerJson === 'string' ? JSON.parse(kr.correctAnswerJson) : kr.correctAnswerJson;
+              } catch (errParse) {
+                ansVal = kr.correctAnswerJson;
+              }
+            }
+            if (ansVal !== undefined && ansVal !== null) {
+              answerKeyMap.set(String(kr.id), ansVal);
+            }
           });
         }
       } catch (e) {
         console.warn('Gagal mengambil kunci jawaban dari Supabase:', e);
+      }
+    }
       }
     }
         ss.questions.forEach((q) => {
@@ -8872,134 +8894,6 @@ const stimGroupImage = q.stimulusGroupImage || parsedQAn.stimulusGroupImage || '
       syncStudentSessionsPlugin(true);
     }, 1000);
   });
-})();
-/* === PLUGIN FINAL UNIVERSAL KOREKSI SKOR (100% SESUAI HANDLEFINISHEXAM) === */
-(function initUniversalScoreFixPlugin() {
-  if (typeof window === 'undefined' || window.__universalScoreFixInstalled) return;
-  window.__universalScoreFixInstalled = true;
-
-  let lastHydratedSignature = '';
-  let isFetching = false;
-
-  function parseAnswerKey(rawRow) {
-    if (!rawRow || typeof rawRow !== 'object') return undefined;
-
-    // 1. Jika fungsi bawaan normalizeQuestionRecord tersedia, gunakan hasil parsing resminya
-    if (typeof normalizeQuestionRecord === 'function') {
-      try {
-        const norm = normalizeQuestionRecord(rawRow);
-        if (norm && norm.correctAnswer !== undefined && norm.correctAnswer !== null) {
-          return norm.correctAnswer;
-        }
-      } catch (e) {}
-    }
-
-    // 2. Fallback parsing mandiri dari correctAnswerJson / answerKey / correctAnswer
-    const rawJson =
-      rawRow.correctAnswerJson !== undefined && rawRow.correctAnswerJson !== null && rawRow.correctAnswerJson !== ''
-        ? rawRow.correctAnswerJson
-        : rawRow.answerKey !== undefined && rawRow.answerKey !== null && rawRow.answerKey !== ''
-          ? rawRow.answerKey
-          : rawRow.correctAnswer;
-
-    if (rawJson === undefined || rawJson === null || rawJson === '') return undefined;
-
-    let parsed = rawJson;
-    if (typeof rawJson === 'string') {
-      try {
-        parsed = JSON.parse(rawJson);
-      } catch (e) {
-        parsed = rawJson;
-      }
-    }
-
-    const qType = String(rawRow.type || 'PG').toUpperCase();
-    if (qType === 'PG') {
-      const num = Number(parsed);
-      return Number.isNaN(num) ? parsed : num;
-    }
-    if (qType === 'PG_KOMPLEKS') {
-      return Array.isArray(parsed) ? parsed.map(Number) : [];
-    }
-    if (qType === 'BENAR_SALAH') {
-      return Array.isArray(parsed) ? parsed : [];
-    }
-    return parsed;
-  }
-
-  async function hydrateStudentQuestionsWithKeys() {
-    if (isFetching) return;
-    const ss = typeof state !== 'undefined' && state && state.studentSession;
-    if (!ss || !Array.isArray(ss.questions) || ss.questions.length === 0) return;
-    if (typeof sbClient === 'undefined' || !sbClient) return;
-
-    const qIds = ss.questions.map((q) => q && q.id).filter(Boolean);
-    if (qIds.length === 0) return;
-
-    const sig = qIds.join(',');
-    if (lastHydratedSignature === sig && ss.questions.every((q) => q && q.__keysHydrated)) {
-      return;
-    }
-
-    isFetching = true;
-    try {
-      // Tarik langsung berdasarkan ID soal yang dikerjakan siswa (universal untuk guru lama & guru baru)
-      let { data: rows } = await sbClient
-        .from('questions')
-        .select('*')
-        .in('id', qIds);
-
-      // Cadangan jika pencarian ID belum mengembalikan data
-      if ((!Array.isArray(rows) || rows.length === 0) && ss.teacher) {
-        const tId = ss.teacher.id;
-        const tTok = String(ss.teacher.token || '').trim();
-        if (tId) {
-          const resById = await sbClient.from('questions').select('*').eq('teacherId', tId);
-          if (Array.isArray(resById.data) && resById.data.length > 0) rows = resById.data;
-        }
-        if ((!Array.isArray(rows) || rows.length === 0) && tTok) {
-          const resByTok = await sbClient.from('questions').select('*').ilike('teacherToken', tTok);
-          if (Array.isArray(resByTok.data) && resByTok.data.length > 0) rows = resByTok.data;
-        }
-      }
-
-      if (Array.isArray(rows) && rows.length > 0) {
-        const rowMap = new Map();
-        rows.forEach((r) => {
-          if (r && r.id !== undefined && r.id !== null) {
-            rowMap.set(String(r.id), r);
-          }
-        });
-
-        ss.questions.forEach((q) => {
-          const rawRow = rowMap.get(String(q.id));
-          if (!rawRow) return;
-          const resolvedKey = parseAnswerKey(rawRow);
-          if (resolvedKey !== undefined) {
-            q.correctAnswer = resolvedKey;
-          }
-          if (rawRow.correctAnswerJson !== undefined) q.correctAnswerJson = rawRow.correctAnswerJson;
-          if (rawRow.weight !== undefined && rawRow.weight !== null) q.weight = Number(rawRow.weight) || 20;
-          if (rawRow.tpCode) q.tpCode = rawRow.tpCode;
-          q.__keysHydrated = true;
-        });
-
-        lastHydratedSignature = sig;
-      }
-    } catch (e) {
-      console.warn('Universal score hydration fallback:', e);
-    } finally {
-      isFetching = false;
-    }
-  }
-
-  // Jalankan otomatis setiap 1,5 detik selama ujian berlangsung (kunci siap jauh sebelum tombol Selesai diklik)
-  setInterval(function () {
-    const ss = typeof state !== 'undefined' && state && state.studentSession;
-    if (ss && Array.isArray(ss.questions) && ss.questions.length > 0 && !ss.finishedAt) {
-      hydrateStudentQuestionsWithKeys();
-    }
-  }, 1500);
 })();
    </script>
 </body>
