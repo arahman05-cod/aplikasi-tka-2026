@@ -2339,9 +2339,9 @@ if (typeof sbClient !== 'undefined' && sbClient && table === 'questions') {
             type: record.type || 'PG',
             questionText: record.questionText || record.stem || record.soal || '',
             optionsJson: record.options || [],
-            correctAnswerJson: record.correctAnswer ?? '',
-            options: record.options || [],
-            correctAnswer: record.correctAnswer ?? '',
+           correctAnswerJson: record.correctAnswer ?? 0,
+     options: record.options || [],
+     correctAnswer: Array.isArray(record.correctAnswer) ? (Number(record.correctAnswer[0]) || 0) : (Number(record.correctAnswer) || 0),
             weight: Number(record.weight ?? 1),
             order: Number(record.order ?? 1),
             stimulusGroupId: record.stimulusGroupId || null,
@@ -3583,7 +3583,7 @@ let answerKeyMap = new Map();
           keyRows.forEach((kr) => {
             const normKr = typeof normalizeQuestionRecord === 'function' ? normalizeQuestionRecord(kr) : kr;
             let ansVal = normKr && normKr.correctAnswer !== undefined ? normKr.correctAnswer : kr.correctAnswer;
-            if ((ansVal === undefined || ansVal === null || ansVal === 0) && kr.correctAnswerJson !== undefined && kr.correctAnswerJson !== null && kr.correctAnswerJson !== '') {
+            if ((ansVal === undefined || ansVal === null || ansVal === 0 || Array.isArray(kr.correctAnswerJson) || (typeof kr.correctAnswerJson === 'string' && kr.correctAnswerJson.trim().startsWith('['))) && kr.correctAnswerJson !== undefined && kr.correctAnswerJson !== null && kr.correctAnswerJson !== '') {
               try {
                 ansVal = typeof kr.correctAnswerJson === 'string' ? JSON.parse(kr.correctAnswerJson) : kr.correctAnswerJson;
               } catch (errParse) {
