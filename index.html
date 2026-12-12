@@ -5626,6 +5626,15 @@ Berikan penilaian OBJEKTIF dan KRITIS:
       const q = state.questions.find((item) => item.id === qId);
       if (!q) return;
 
+      let parsedCorrect = q.correctAnswer;
+      if (q.correctAnswerJson !== undefined && q.correctAnswerJson !== null && q.correctAnswerJson !== '') {
+        try {
+          parsedCorrect = typeof q.correctAnswerJson === 'string' ? JSON.parse(q.correctAnswerJson) : q.correctAnswerJson;
+        } catch (err) {
+          parsedCorrect = q.correctAnswer;
+        }
+      }
+
       let options = ['', '', '', '', ''];
       let correctPg = 0;
       let correctMulti = [0];
@@ -5635,16 +5644,17 @@ Berikan penilaian OBJEKTIF dan KRITIS:
       if (q.type === 'BENAR_SALAH') {
         statements = Array.isArray(q.options) && q.options.length > 0 ? [...q.options] : ['', '', ''];
         correctBs =
-          Array.isArray(q.correctAnswer) && q.correctAnswer.length === statements.length
-            ? [...q.correctAnswer]
+          Array.isArray(parsedCorrect) && parsedCorrect.length === statements.length
+            ? [...parsedCorrect]
             : statements.map(() => true);
       } else {
         options = Array.isArray(q.options) ? [...q.options] : ['', '', '', '', ''];
         while (options.length < 5) options.push('');
         if (q.type === 'PG_KOMPLEKS') {
-          correctMulti = Array.isArray(q.correctAnswer) ? [...q.correctAnswer] : [0];
+          correctMulti = Array.isArray(parsedCorrect) ? parsedCorrect.map(Number) : [0];
         } else {
-          correctPg = typeof q.correctAnswer === 'number' ? q.correctAnswer : 0;
+          const numPg = Number(parsedCorrect);
+          correctPg = !Number.isNaN(numPg) && parsedCorrect !== '' && parsedCorrect !== null ? numPg : 0;
         }
       }
 
@@ -5759,6 +5769,7 @@ Berikan penilaian OBJEKTIF dan KRITIS:
         stimulusCaption: String(state.qForm.stimulusCaption || '').trim(),
         options: finalOptions,
         optionsJson: JSON.stringify(finalOptions),
+        correctAnswer: finalCorrect,
         correctAnswerJson: JSON.stringify(finalCorrect),
             weight: Number(state.qForm.weight) || 20,
             order: existingQ?.order || getNextQuestionOrder(ws),
